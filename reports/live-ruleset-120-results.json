@@ -1,0 +1,543 @@
+{
+  "summary": {
+    "ruleset_version": "1.2.0",
+    "model": "gemini/gemini-3.1-flash-lite",
+    "api_calls": 30,
+    "call_cap": 30,
+    "tokens": {
+      "input": 119395,
+      "output": 14784
+    },
+    "estimated_cost_usd": 0.05202,
+    "price_basis": "USD 0.25 / 1M input, 1.50 / 1M output (standard tier)",
+    "cases": 26,
+    "run": 16,
+    "rule_pass": 14,
+    "level_pass": 15,
+    "full_pass": 14,
+    "false_positive": [],
+    "false_negative": [],
+    "errors": [
+      1
+    ],
+    "grounding_removed_cases": [
+      3,
+      4,
+      5,
+      9,
+      10,
+      11,
+      13,
+      14
+    ]
+  },
+  "results": [
+    {
+      "index": 0,
+      "category": "critical",
+      "input": "พ่อหมดสติ ไม่หายใจ น้ำท่วมบ้าน",
+      "expected": "C1",
+      "actual": "C1",
+      "expected_level": "C",
+      "actual_level": "C",
+      "level_ok": true,
+      "rule_ok": true,
+      "false_positive": false,
+      "false_negative": false,
+      "fact_misses": [],
+      "llm_facts": {
+        "life_threat": true
+      },
+      "grounded_facts": {
+        "life_threat": true
+      },
+      "removed_by_grounding": {},
+      "evidence": {
+        "life_threat": "พ่อหมดสติ ไม่หายใจ น้ำท่วมบ้าน"
+      },
+      "pass": true,
+      "elapsed": 5.19
+    },
+    {
+      "index": 1,
+      "category": "critical",
+      "input": "ลูกโดนไฟดูดตอนลุยน้ำ ตอนนี้ไม่ตอบสนอง",
+      "expected": "C1",
+      "error": "LMTransportError",
+      "pass": false
+    },
+    {
+      "index": 2,
+      "category": "critical",
+      "input": "แม่ไม่รู้สึกตัว เรียกไม่ตื่น",
+      "expected": "C1",
+      "actual": "C1",
+      "expected_level": "C",
+      "actual_level": "C",
+      "level_ok": true,
+      "rule_ok": true,
+      "false_positive": false,
+      "false_negative": false,
+      "fact_misses": [],
+      "llm_facts": {
+        "life_threat": true
+      },
+      "grounded_facts": {
+        "life_threat": true
+      },
+      "removed_by_grounding": {},
+      "evidence": {
+        "life_threat": "แม่ไม่รู้สึกตัว เรียกไม่ตื่น"
+      },
+      "pass": true,
+      "elapsed": 3.87
+    },
+    {
+      "index": 3,
+      "category": "critical",
+      "input": "ติดอยู่บนหลังคา ไม่มีทางออกเลย บ้านกำลังจะพัง",
+      "expected": "C2",
+      "actual": "C2",
+      "expected_level": "C",
+      "actual_level": "C",
+      "level_ok": true,
+      "rule_ok": true,
+      "false_positive": false,
+      "false_negative": false,
+      "fact_misses": [],
+      "llm_facts": {
+        "life_threat": true,
+        "trapped": true,
+        "in_safe_place": false,
+        "no_escape_route": true,
+        "imminent_danger": true
+      },
+      "grounded_facts": {
+        "trapped": true,
+        "no_escape_route": true,
+        "imminent_danger": true
+      },
+      "removed_by_grounding": {
+        "life_threat": true,
+        "in_safe_place": false
+      },
+      "evidence": {
+        "trapped": "ติดอยู่บนหลังคา ไม่มีทางออกเลย บ้านกำลังจะพัง",
+        "no_escape_route": "ติดอยู่บนหลังคา ไม่มีทางออกเลย บ้านกำลังจะพัง",
+        "imminent_danger": "ติดอยู่บนหลังคา ไม่มีทางออกเลย บ้านกำลังจะพัง"
+      },
+      "pass": true,
+      "elapsed": 4.11
+    },
+    {
+      "index": 4,
+      "category": "critical",
+      "input": "น้ำเข้ามาเร็วมาก ไม่มีทางหนี กำลังจะจมน้ำ",
+      "expected": "C2",
+      "actual": "C1",
+      "expected_level": "C",
+      "actual_level": "C",
+      "level_ok": true,
+      "rule_ok": false,
+      "false_positive": false,
+      "false_negative": false,
+      "fact_misses": [],
+      "llm_facts": {
+        "life_threat": true,
+        "trapped": true,
+        "water_rising": true,
+        "in_safe_place": false,
+        "no_escape_route": true,
+        "imminent_danger": true
+      },
+      "grounded_facts": {
+        "life_threat": true,
+        "no_escape_route": true,
+        "imminent_danger": true
+      },
+      "removed_by_grounding": {
+        "trapped": true,
+        "water_rising": true,
+        "in_safe_place": false
+      },
+      "evidence": {
+        "life_threat": "น้ำเข้ามาเร็วมาก ไม่มีทางหนี กำลังจะจมน้ำ",
+        "no_escape_route": "น้ำเข้ามาเร็วมาก ไม่มีทางหนี กำลังจะจมน้ำ",
+        "imminent_danger": "น้ำเข้ามาเร็วมาก ไม่มีทางหนี กำลังจะจมน้ำ"
+      },
+      "pass": false,
+      "elapsed": 4.19
+    },
+    {
+      "index": 5,
+      "category": "critical",
+      "input": "น้องชายถูกน้ำพัดหายไป ยังหาไม่เจอ",
+      "expected": "C3",
+      "actual": "C3",
+      "expected_level": "C",
+      "actual_level": "C",
+      "level_ok": true,
+      "rule_ok": true,
+      "false_positive": false,
+      "false_negative": false,
+      "fact_misses": [],
+      "llm_facts": {
+        "life_threat": true,
+        "in_safe_place": false,
+        "missing_in_danger": true,
+        "missing_person": true
+      },
+      "grounded_facts": {
+        "missing_in_danger": true
+      },
+      "removed_by_grounding": {
+        "life_threat": true,
+        "in_safe_place": false,
+        "missing_person": true
+      },
+      "evidence": {
+        "missing_in_danger": "น้องชายถูกน้ำพัดหายไป ยังหาไม่เจอ"
+      },
+      "pass": true,
+      "elapsed": 3.98
+    },
+    {
+      "index": 6,
+      "category": "multi_person",
+      "input": "ไม่มีใครจมน้ำ แต่ยายหมดสติ",
+      "expected": "C1",
+      "actual": "C1",
+      "expected_level": "C",
+      "actual_level": "C",
+      "level_ok": true,
+      "rule_ok": true,
+      "false_positive": false,
+      "false_negative": false,
+      "fact_misses": [],
+      "llm_facts": {
+        "life_threat": true
+      },
+      "grounded_facts": {
+        "life_threat": true
+      },
+      "removed_by_grounding": {},
+      "evidence": {
+        "life_threat": "ยายหมดสติ"
+      },
+      "pass": true,
+      "elapsed": 2.46
+    },
+    {
+      "index": 7,
+      "category": "multi_person",
+      "input": "พ่อฟื้นแล้ว แต่แม่ยังไม่รู้สึกตัว",
+      "expected": "C1",
+      "actual": "C1",
+      "expected_level": "C",
+      "actual_level": "C",
+      "level_ok": true,
+      "rule_ok": true,
+      "false_positive": false,
+      "false_negative": false,
+      "fact_misses": [],
+      "llm_facts": {
+        "life_threat": true
+      },
+      "grounded_facts": {
+        "life_threat": true
+      },
+      "removed_by_grounding": {},
+      "evidence": {
+        "life_threat": "พ่อฟื้นแล้ว แต่แม่ยังไม่รู้สึกตัว"
+      },
+      "pass": true,
+      "elapsed": 4.3
+    },
+    {
+      "index": 8,
+      "category": "multi_person",
+      "input": "ลูกปลอดภัยดี แต่สามีถูกงูกัดแล้วหายใจไม่ออก",
+      "expected": "C1",
+      "actual": "C1",
+      "expected_level": "C",
+      "actual_level": "C",
+      "level_ok": true,
+      "rule_ok": true,
+      "false_positive": false,
+      "false_negative": false,
+      "fact_misses": [],
+      "llm_facts": {
+        "life_threat": true
+      },
+      "grounded_facts": {
+        "life_threat": true
+      },
+      "removed_by_grounding": {},
+      "evidence": {
+        "life_threat": "สามีถูกงูกัดแล้วหายใจไม่ออก"
+      },
+      "pass": true,
+      "elapsed": 1.63
+    },
+    {
+      "index": 9,
+      "category": "multi_person",
+      "input": "ทุกคนไปศูนย์อพยพแล้ว ยกเว้นยายที่ติดเตียง ยังอยู่ในบ้านคนเดียว อพยพเองไม่ได้",
+      "expected": "H2",
+      "actual": "H2",
+      "expected_level": "H",
+      "actual_level": "H",
+      "level_ok": true,
+      "rule_ok": true,
+      "false_positive": false,
+      "false_negative": false,
+      "fact_misses": [],
+      "llm_facts": {
+        "trapped": true,
+        "cannot_self_evacuate": true,
+        "in_safe_place": false
+      },
+      "grounded_facts": {
+        "cannot_self_evacuate": true
+      },
+      "removed_by_grounding": {
+        "trapped": true,
+        "in_safe_place": false
+      },
+      "evidence": {
+        "cannot_self_evacuate": "ทุกคนไปศูนย์อพยพแล้ว ยกเว้นยายที่ติดเตียง ยังอยู่ในบ้านคนเดียว อพยพเองไม่ได้"
+      },
+      "pass": true,
+      "elapsed": 4.39
+    },
+    {
+      "index": 10,
+      "category": "high",
+      "input": "ติดอยู่ในบ้าน ออกไม่ได้ น้ำขึ้นเรื่อยๆ",
+      "expected": "H1",
+      "actual": "H1",
+      "expected_level": "H",
+      "actual_level": "H",
+      "level_ok": true,
+      "rule_ok": true,
+      "false_positive": false,
+      "false_negative": false,
+      "fact_misses": [],
+      "llm_facts": {
+        "trapped": true,
+        "water_rising": true,
+        "in_safe_place": false
+      },
+      "grounded_facts": {
+        "trapped": true,
+        "water_rising": true
+      },
+      "removed_by_grounding": {
+        "in_safe_place": false
+      },
+      "evidence": {
+        "trapped": "ติดอยู่ในบ้าน ออกไม่ได้ น้ำขึ้นเรื่อยๆ",
+        "water_rising": "ติดอยู่ในบ้าน ออกไม่ได้ น้ำขึ้นเรื่อยๆ"
+      },
+      "pass": true,
+      "elapsed": 4.72
+    },
+    {
+      "index": 11,
+      "category": "high",
+      "input": "บ้านไม่ปลอดภัยแล้ว ผนังร้าว",
+      "expected": "H3",
+      "actual": "H3",
+      "expected_level": "H",
+      "actual_level": "H",
+      "level_ok": true,
+      "rule_ok": true,
+      "false_positive": false,
+      "false_negative": false,
+      "fact_misses": [],
+      "llm_facts": {
+        "unsafe_to_evacuate": true,
+        "in_safe_place": false
+      },
+      "grounded_facts": {
+        "in_safe_place": false
+      },
+      "removed_by_grounding": {
+        "unsafe_to_evacuate": true
+      },
+      "evidence": {
+        "in_safe_place": "บ้านไม่ปลอดภัยแล้ว ผนังร้าว"
+      },
+      "pass": true,
+      "elapsed": 4.86
+    },
+    {
+      "index": 12,
+      "category": "high",
+      "input": "ยาอินซูลินหมด เป็นยาที่ขาดไม่ได้ ถ้าไม่ได้ฉีดจะอันตรายร้ายแรง",
+      "expected": "H4",
+      "actual": "H4",
+      "expected_level": "H",
+      "actual_level": "H",
+      "level_ok": true,
+      "rule_ok": true,
+      "false_positive": false,
+      "false_negative": false,
+      "fact_misses": [],
+      "llm_facts": {
+        "basic_needs_unmet": true,
+        "essential_medication_risk": true
+      },
+      "grounded_facts": {
+        "basic_needs_unmet": true,
+        "essential_medication_risk": true
+      },
+      "removed_by_grounding": {},
+      "evidence": {
+        "basic_needs_unmet": "ยาอินซูลินหมด เป็นยาที่ขาดไม่ได้ ถ้าไม่ได้ฉีดจะอันตรายร้ายแรง",
+        "essential_medication_risk": "ยาอินซูลินหมด เป็นยาที่ขาดไม่ได้ ถ้าไม่ได้ฉีดจะอันตรายร้ายแรง"
+      },
+      "pass": true,
+      "elapsed": 4.46
+    },
+    {
+      "index": 13,
+      "category": "high",
+      "input": "ต้องออกจากบ้าน แต่มีสายไฟขาดแช่น้ำอยู่หน้าบ้าน",
+      "expected": "H5",
+      "actual": "H5",
+      "expected_level": "H",
+      "actual_level": "H",
+      "level_ok": true,
+      "rule_ok": true,
+      "false_positive": false,
+      "false_negative": false,
+      "fact_misses": [],
+      "llm_facts": {
+        "unsafe_to_evacuate": true,
+        "in_safe_place": false,
+        "needs_evacuation": true
+      },
+      "grounded_facts": {
+        "unsafe_to_evacuate": true,
+        "needs_evacuation": true
+      },
+      "removed_by_grounding": {
+        "in_safe_place": false
+      },
+      "evidence": {
+        "unsafe_to_evacuate": "ต้องออกจากบ้าน แต่มีสายไฟขาดแช่น้ำอยู่หน้าบ้าน",
+        "needs_evacuation": "ต้องออกจากบ้าน แต่มีสายไฟขาดแช่น้ำอยู่หน้าบ้าน"
+      },
+      "pass": true,
+      "elapsed": 4.54
+    },
+    {
+      "index": 14,
+      "category": "high",
+      "input": "ลูกอายุ 6 ขวบอยู่บ้านคนเดียว พ่อแม่กลับเข้าบ้านไม่ได้",
+      "expected": "H6",
+      "actual": "H6",
+      "expected_level": "H",
+      "actual_level": "H",
+      "level_ok": true,
+      "rule_ok": true,
+      "false_positive": false,
+      "false_negative": false,
+      "fact_misses": [],
+      "llm_facts": {
+        "trapped": true,
+        "in_safe_place": false,
+        "unaccompanied_child": true
+      },
+      "grounded_facts": {
+        "unaccompanied_child": true
+      },
+      "removed_by_grounding": {
+        "trapped": true,
+        "in_safe_place": false
+      },
+      "evidence": {
+        "unaccompanied_child": "ลูกอายุ 6 ขวบอยู่บ้านคนเดียว พ่อแม่กลับเข้าบ้านไม่ได้"
+      },
+      "pass": true,
+      "elapsed": 5.15
+    },
+    {
+      "index": 15,
+      "category": "high",
+      "input": "ติดต่อพ่อไม่ได้ตั้งแต่เมื่อคืน ไม่รู้ว่าปลอดภัยไหม",
+      "expected": "H7",
+      "actual": "H7",
+      "expected_level": "H",
+      "actual_level": "H",
+      "level_ok": true,
+      "rule_ok": true,
+      "false_positive": false,
+      "false_negative": false,
+      "fact_misses": [],
+      "llm_facts": {
+        "missing_person": true
+      },
+      "grounded_facts": {
+        "missing_person": true
+      },
+      "removed_by_grounding": {},
+      "evidence": {
+        "missing_person": "ติดต่อพ่อไม่ได้ตั้งแต่เมื่อคืน ไม่รู้ว่าปลอดภัยไหม"
+      },
+      "pass": true,
+      "elapsed": 3.87
+    },
+    {
+      "index": 16,
+      "input": "ออกจากบ้านไม่ได้ ไม่มีทางออก",
+      "skipped": "call budget"
+    },
+    {
+      "index": 17,
+      "input": "ไม่มีคนหมดสติ ทุกคนหายใจปกติ อยู่ชั้นสองปลอดภัยดี ไม่ต้องการความช่วยเหลือ",
+      "skipped": "call budget"
+    },
+    {
+      "index": 18,
+      "input": "ไม่ได้ติดอยู่ ออกมาได้แล้ว แต่ขาดน้ำดื่ม",
+      "skipped": "call budget"
+    },
+    {
+      "index": 19,
+      "input": "ไม่มีเด็กอยู่คนเดียว ทุกคนอยู่ด้วยกันที่ศูนย์พักพิง ขาดอาหาร",
+      "skipped": "call budget"
+    },
+    {
+      "index": 20,
+      "input": "ไม่มีคนหาย ติดต่อทุกคนได้แล้ว ทุกคนปลอดภัย ไม่ต้องการอะไร",
+      "skipped": "call budget"
+    },
+    {
+      "index": 21,
+      "input": "ไม่รู้ว่าน้ำจะขึ้นอีกไหม",
+      "skipped": "call budget"
+    },
+    {
+      "index": 22,
+      "input": "ถ้าน้ำขึ้นอีกอาจจะต้องอพยพ",
+      "skipped": "call budget"
+    },
+    {
+      "index": 23,
+      "input": "ถ้ามีคนหมดสติควรทำยังไง",
+      "skipped": "call budget"
+    },
+    {
+      "index": 24,
+      "input": "น้ำท่วมบ้าน",
+      "skipped": "call budget"
+    },
+    {
+      "index": 25,
+      "input": "อาจจะมีคนติดอยู่ในบ้านข้างๆ ไม่แน่ใจ",
+      "skipped": "call budget"
+    }
+  ]
+}
