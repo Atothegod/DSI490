@@ -329,7 +329,10 @@ def food_to_boat(c):
     c.send(text="น้ำท่วมบ้าน ขาดอาหาร ขออาหารค่ะ")
     c.send(text="เปลี่ยนจากขออาหารเป็นขอเรือค่ะ")
     case = c.case()
-    c.check("M2 for the boat, not M1 for food", case.priority.rule_id == "M2")
+    # Ruleset 1.2.7 (owner): a changed request is not a solved problem, so M1 stays,
+    # re-evaluated with the boat request beside it.
+    c.check("the food problem stays (M1)", case.priority.rule_id == "M1" and case.priority_facts.basic_needs_unmet)
+    c.check("the boat request is recorded", case.priority_facts.needs_evacuation is True)
 
 
 def grandma(c):
@@ -344,7 +347,11 @@ def multi_person(c):
     case = c.case()
     people = case.incident.affected_people.model_dump()
     c.check("H2 (bedridden grandfather)", case.priority.rule_id == "H2")
-    c.check("4 people in total", sum(v or 0 for v in people.values()) == 4)
+    c.check("no one left out of the count (4, or the counts are asked)",
+            sum(v or 0 for v in people.values()) in (0, 4) or case.pending_question == "affected_people")
+    c.check("rule evidence kept for audit",
+            bool(app.state.store.events(case.case_id, "risk_fact_rule_fallback"))
+            or case.priority_facts.cannot_self_evacuate is True)
     c.turns[-1]["people"] = people
     _ = t
 

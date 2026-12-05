@@ -20,18 +20,20 @@ def after(second, facts, evidence):
     return evaluate_priority(f, e)
 
 
-@pytest.mark.parametrize("text", ["ได้รับอาหารแล้ว", "ได้รับอาหารกับน้ำดื่มแล้วค่ะ", "อาหารมาถึงแล้ว",
-                                  "ไม่ต้องการอาหารแล้ว"])
+@pytest.mark.parametrize("text", ["ได้รับอาหารแล้ว", "ได้รับอาหารกับน้ำดื่มแล้วค่ะ", "อาหารมาถึงแล้ว"])
 def test_need_met_leaves_m1(text):
     p = after(text, {"basic_needs_unmet": False}, {"basic_needs_unmet": text})
     assert p.rule_id != "M1" and "อาหาร" not in p.reason
 
 
-@pytest.mark.parametrize("text", ["เปลี่ยนจากขออาหารเป็นขอเรือ", "ไม่เอาอาหารแล้ว ขอเรือแทน"])
-def test_switch_from_food_to_boat_is_m2_with_the_boat_reason(text):
+# Owner 2026-12-06 (Ruleset 1.2.7, point 2): a changed request is not a solved problem.
+# 1.2.5 counted these as the end of the food shortage; now the shortage stays (M1, re-evaluated
+# from every fact in force) and the new request is recorded beside it.
+@pytest.mark.parametrize("text", ["เปลี่ยนจากขออาหารเป็นขอเรือ", "ไม่เอาอาหารแล้ว ขอเรือแทน", "ไม่ต้องการอาหารแล้ว"])
+def test_a_changed_request_keeps_the_food_problem(text):
     p = after(text, {"basic_needs_unmet": False, "needs_evacuation": True},
               {"basic_needs_unmet": text, "needs_evacuation": text})
-    assert p.rule_id == "M2" and "อาหาร" not in p.reason
+    assert p.rule_id == "M1"
 
 
 @pytest.mark.parametrize("text", ["ยังไม่ได้รับอาหารเลย", "อาหารยังไม่มาถึง ขอเรือด้วย"])

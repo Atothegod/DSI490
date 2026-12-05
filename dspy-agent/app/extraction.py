@@ -366,7 +366,14 @@ def ground(ex: Extraction, text: str, *, risk_question: str | None = None) -> Ex
             ex.intents.append(MessageIntent.INCIDENT)
         if not ex.problem:
             ex.problem = ex.problem_evidence = text
+    from .priority import stated_cannot_self_evacuate
+    rule = {}
+    if ex.risk_facts.cannot_self_evacuate is None and (found := stated_cannot_self_evacuate(text)):
+        # Ruleset 1.2.7: the model left it out but the user's own words state it.
+        ex.risk_facts.cannot_self_evacuate, rule["cannot_self_evacuate"] = found
+        ex.risk_fact_evidence["cannot_self_evacuate"] = found[1]
     ex.risk_facts, ex.risk_fact_evidence = grounded_risk_update(ex, text, risk_question)
+    ex._rule_facts = {k: q for k, q in rule.items() if ex.risk_fact_evidence.get(k) == q}
     if "needs_answer" not in ex.risk_fact_evidence:
         ex.needs_answer = "unknown"
     listed = explicit_count_list(text)

@@ -40,7 +40,7 @@ from .case import (
 from .extraction import (Extractor, elderly_in_incident, ground, is_medical_or_distress, proposed_people, replaced_person,
                          explicit_count_list, is_people_addition, reported_total, incident_clauses)
 from .knowledge import KBDoc, KnowledgeBase
-from .priority import active_seizure, evaluate_priority, merge_facts_with_holds
+from .priority import RULESET_VERSION, active_seizure, evaluate_priority, merge_facts_with_holds
 from .privacy import FilterResult, filter_text, normalize_text
 from .response import ResponseGenerator, FORBIDDEN, ADVICE_WORDS
 from .schemas import (
@@ -684,6 +684,11 @@ class Agent1:
             case.priority_facts, case.risk_fact_evidence, ex, f.text, risk_question)
         if held:
             case.pending_downgrade = {**case.pending_downgrade, **held}
+        for name, quote in ex.rule_facts.items():
+            if case.risk_fact_evidence.get(name) == quote:  # audit: the words that fired the rule
+                self.store.add_event(case.case_id, "risk_fact_rule_fallback", {
+                    "fact": name, "value": getattr(case.priority_facts, name), "evidence": quote,
+                    "ruleset_version": RULESET_VERSION})
         self._refresh_priority(case)
         # Non-medical flood intake already has sufficient meaning when the
         # incident, current situation and requested help are evidenced. Counts,

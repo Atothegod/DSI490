@@ -12,7 +12,7 @@ from enum import Enum
 import re
 from typing import Literal
 
-from pydantic import BaseModel, ConfigDict, Field, StrictBool, StrictInt, field_validator, model_validator
+from pydantic import BaseModel, ConfigDict, Field, PrivateAttr, StrictBool, StrictInt, field_validator, model_validator
 
 SCHEMA_VERSION = "4.0"  # incident_priority: level + reason; Ruleset 1.2.0
 BANGKOK_TZ = timezone(timedelta(hours=7), name="Asia/Bangkok")
@@ -264,7 +264,7 @@ class CasePriority(StrictModel):
     level: PriorityLevel = PriorityLevel.MEDIUM
     reason: str
     rule_id: str
-    ruleset_version: str = "1.2.6"
+    ruleset_version: str = "1.2.7"
     evaluated_at: datetime
 
     @model_validator(mode="before")
@@ -322,6 +322,14 @@ class Extraction(StrictModel):
 # ---------------------------------------------------------------------------
 # Turn output
 # ---------------------------------------------------------------------------
+
+    # Facts set by a code rule (Ruleset 1.2.7) when the model left them out: fact -> the
+    # user's words that fired the rule. Private, so it is not part of the model's schema.
+    _rule_facts: dict[str, str] = PrivateAttr(default_factory=dict)
+
+    @property
+    def rule_facts(self) -> dict[str, str]:
+        return self._rule_facts
 
 
 class QuickReply(StrictModel):

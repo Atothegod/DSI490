@@ -5,7 +5,7 @@ import re
 
 from .schemas import CasePriority, Extraction, RiskFacts, now_bkk, requested_help_from_text
 
-RULESET_VERSION = "1.2.6"  # 1.2.6: one person recovering does not end life_threat while another is still in danger; 1.2.5: "ได้รับอาหารแล้ว", "ไม่เอาอาหารแล้ว", "เปลี่ยนจากขออาหาร" end basic_needs_unmet; 1.2.4: "เดินเองไม่ได้/ไม่ไหว" grounds cannot_self_evacuate (H2); 1.2.3: a current seizure report is life_threat in code (not "ชักจะ/ชักช้า/ชักชวน"); 1.2.2: H4 grounds "อันตรายถึงชีวิต"; 1.2.1: "ปลอดภัยดี" grounds in_safe_place; 1.2.0: C2, C3, H6-H8, widened H3/H5/M2; 1.1.2: clause-scoped hedges
+RULESET_VERSION = "1.2.7"  # 1.2.7: rule-based fallback for cannot_self_evacuate; a changed request no longer ends basic_needs_unmet; 1.2.6: one person recovering does not end life_threat while another is still in danger; 1.2.5: "ได้รับอาหารแล้ว", "ไม่เอาอาหารแล้ว", "เปลี่ยนจากขออาหาร" end basic_needs_unmet; 1.2.4: "เดินเองไม่ได้/ไม่ไหว" grounds cannot_self_evacuate (H2); 1.2.3: a current seizure report is life_threat in code (not "ชักจะ/ชักช้า/ชักชวน"); 1.2.2: H4 grounds "อันตรายถึงชีวิต"; 1.2.1: "ปลอดภัยดี" grounds in_safe_place; 1.2.0: C2, C3, H6-H8, widened H3/H5/M2; 1.1.2: clause-scoped hedges
 INSUFFICIENT_REASON = "ข้อมูลไม่เพียงพอสำหรับการประเมิน"
 
 # Evidence must report the fact itself; age, family roles and drug names alone
@@ -42,8 +42,9 @@ _FALSE_REPORTS = {
     "in_safe_place": r"ยังไม่(?:อยู่ในจุด)?ปลอดภัย|ไม่ได้อยู่ในจุดปลอดภัย|ไม่อยู่ในจุดปลอดภัย|น้ำถึงตัว|(?:บ้าน|ตรงนี้|ที่นี่|ที่พัก|จุดนี้|ที่อยู่).{0,10}ไม่ปลอดภัย",
     "basic_needs_unmet": r"ไม่(?:ได้)?ขาด|มี.{0,30}(?:อาหาร|น้ำดื่ม|สิ่งจำเป็น).{0,20}(?:เพียงพอ|ครบ)|ไม่มีสิ่งจำเป็นที่ขาด"
                          r"|(?<!ไม่)ได้(?:รับ)?(?:อาหาร|น้ำดื่ม|ถุงยังชีพ|ของ|ยา|นม|ผ้าอ้อม).{0,20}แล้ว"
-                         r"|(?:อาหาร|น้ำดื่ม|ถุงยังชีพ|ของ).{0,10}(?<!ไม่)(?:มา)?ถึงแล้ว|ไม่(?:ต้องการ|เอา|ขอ)(?:อาหาร|น้ำดื่ม|ถุงยังชีพ)"
-                         r"|เปลี่ยน(?:จาก)?(?:ขอ)?(?:อาหาร|น้ำดื่ม|ถุงยังชีพ)",
+                         r"|(?:อาหาร|น้ำดื่ม|ถุงยังชีพ|ของ).{0,10}(?<!ไม่)(?:มา)?ถึงแล้ว",
+    # 1.2.7 (owner): a changed request ("ไม่เอาอาหารแล้ว", "เปลี่ยนจากขออาหารเป็นขอเรือ") is not
+    # evidence that the shortage is solved; only receiving it is.
     "essential_medication_risk": r"ไม่(?:ได้|มี)?อันตราย(?:ถึง|ต่อ)ชีวิต|ไม่ถึง(?:ตาย|แก่ชีวิต)|ไม่ใช่ยาที่ขาดไม่ได้|ขาดยา.{0,20}ไม่(?:มี)?อันตราย|ไม่มียาที่ขาดไม่ได้|ไม่(?:ได้)?มีความเสี่ยงร้ายแรง|ได้ยา(?:แล้ว|ครบแล้ว)",
     "no_escape_route": r"(?<!ไม่)มีทาง(?:หนี|ออก)|(?<!ไม่)(?:หนี|ขึ้น(?:หลังคา|ที่สูง|ชั้น(?:สอง|บน)))ได้",
     "imminent_danger": r"น้ำ.{0,15}ยังไม่ถึง(?:คอ|ตัว|หลังคา)|(?:บ้าน|ตึก|อาคาร|หลังคา).{0,10}ไม่(?:ได้)?(?:พัง|ถล่ม|ทรุด)",
@@ -137,6 +138,51 @@ def _life_threat_active(quote: str, *, symptom_only: str | None = None) -> bool:
                     cancel(person, symptom, False)
     return any(active for (_, symptom), active in state.items()
                if symptom_only is None or symptom == symptom_only)
+
+
+# 1.2.7 rule-based fallback for cannot_self_evacuate (owner 2026-12-06): used only when the
+# model leaves the fact out. Judged per clause: negation, question, hypothesis or hedge,
+# past status, and a later "can walk now" for the same person all count.
+_CSE_TRUE = re.compile(r"(?:ผู้ป่วย)?ติดเตียง|เดิน(?:เอง)?ไม่(?:ได้|ไหว)|อพยพ(?:เอง)?ไม่ได้"
+                       r"|เคลื่อนย้าย(?:เอง)?ไม่ได้|ช่วย(?:เหลือ)?ตัวเองไม่ได้")
+_CSE_FALSE = re.compile(r"เดิน(?:ได้เอง|เองได้|ได้แล้ว)|อพยพเองได้|ช่วย(?:เหลือ)?ตัวเองได้")
+_CSE_BOUNDARY = re.compile(r"แต่|ส่วน|ตอนนี้|[,.;!\n]")
+_CSE_HEDGE = re.compile(r"ถ้า|หาก|สมมติ|เผื่อ|กลัว|อาจ(?!ารย์)|น่าจะ|คง(?!ที่)|ไม่แน่ใจ|ไม่รู้ว่า|ไม่ทราบ")
+_CSE_PAST = re.compile(r"เคย|เมื่อก่อน|ปีก่อน|ปีที่แล้ว|เมื่อปี|ตอนก่อน|เดือนก่อน")
+_CSE_ASKING = re.compile(r"ยังไง|อย่างไร|ทำไง|ไหม|หรือเปล่า|หรือไม่|[?？]")
+_CSE_NEGATED = re.compile(r"ไม่(?:ได้|มี(?:ใคร|คน)?(?:ที่)?)?\s*$")
+
+
+def stated_cannot_self_evacuate(text: str) -> tuple[bool, str] | None:
+    """(value, the user's words) when the message itself states whether someone can
+    leave on their own now; None when it does not say, or only asks or supposes."""
+    events = sorted([(m, True) for m in _CSE_TRUE.finditer(text)] + [(m, False) for m in _CSE_FALSE.finditer(text)],
+                    key=lambda e: e[0].start())
+    state: dict[str | None, tuple[bool, str]] = {}
+    for m, value in events:
+        start = re.search(r"\S*$", text[:m.start()]).start()
+        end = m.end() + re.match(r"\S*", text[m.end():]).end()
+        clause = text[start:end]
+        cut = [b.end() for b in _CSE_BOUNDARY.finditer(text[:m.start()])]
+        before = text[cut[-1] if cut else 0:m.start()][-30:]
+        own = clause[:m.start() - start]
+        if _CSE_ASKING.search(clause) or _CSE_HEDGE.search(before) or _CSE_PAST.search(before + clause):
+            continue
+        if value and _CSE_NEGATED.search(own if own else before):
+            continue  # "ไม่ได้ติดเตียง", "ไม่มีใครติดเตียง"
+        people = re.findall(_PERSON, clause) or re.findall(_PERSON, before)
+        if not re.search(_PERSON, clause) and re.search(_PERSON, before):
+            previous = re.search(r"\S+\s*$", text[:start])
+            if previous and re.search(_PERSON, previous[0]):
+                start = previous.start()  # keep who it is about in the quote
+        who = people[-1] if people else None
+        for key in ([who] if who or value else list(state) or [None]):
+            state[key] = (value, text[start:end].strip())
+    if any(v for v, _ in state.values()):
+        return next((True, q) for v, q in reversed(list(state.values())) if v)
+    if state:
+        return False, list(state.values())[-1][1]
+    return None
 
 
 def active_seizure(text: str) -> bool:
@@ -261,6 +307,10 @@ def merge_facts_with_holds(current: RiskFacts, current_evidence: dict[str, str],
             merged[name] = quote
             continue
         new = getattr(update, name)
+        if (name == "cannot_self_evacuate" and values.get(name) is True and new is False
+                and (before := set(re.findall(_PERSON, merged.get(name, ""))))
+                and (now := set(re.findall(_PERSON, quote))) and not before & now):
+            continue  # "ตาติดเตียง" then "ส่วนยายเดินเองได้": grandfather still cannot walk
         if name in MEDICAL_FACTS and values.get(name) is True and new is False:
             if name == "life_threat" and _life_threat_active(f"{merged.get(name, '')} {quote}"):
                 continue  # another person is still in danger: "พ่อหมดสติ แม่ก็หมดสติ" then "แม่ฟื้นแล้ว"

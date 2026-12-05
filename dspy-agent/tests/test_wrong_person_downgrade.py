@@ -54,4 +54,4 @@ def test_the_same_person_recovering_still_asks_and_lowers(tmp_path):
 
 
 def test_version_bumped():
-    assert RULESET_VERSION == "1.2.6"
+    assert RULESET_VERSION >= "1.2.6"  # 1.2.7 (fallback) came later
