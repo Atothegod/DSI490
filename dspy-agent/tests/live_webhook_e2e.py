@@ -299,10 +299,10 @@ def name_rain(c):
 def repeat_people(c):
     c.send(text="น้ำท่วมบ้าน มีผู้ใหญ่ 2 คน ต้องการอาหาร")
     if c.case().pending_question == "affected_people_confirmation":
-        c.button("people=yes") or c.button("people")
+        c.button("people_confirm=yes") or c.button("people")
     c.send(text="มีผู้สูงอายุเพิ่มอีก 1 คน")
     if c.case().pending_question == "affected_people_confirmation":
-        c.button("people=yes")
+        c.button("people_confirm=yes")
     total1 = sum(v or 0 for v in c.case().incident.affected_people.model_dump().values())
     t = c.send(text="มีผู้สูงอายุเพิ่มอีก 1 คน")
     total2 = sum(v or 0 for v in c.case().incident.affected_people.model_dump().values())
@@ -342,8 +342,11 @@ def grandma(c):
 
 def multi_person(c):
     t = c.send(text="น้ำท่วมบ้าน มีผู้ใหญ่ 2 คน เด็ก 1 คน ตาติดเตียง 1 คน ขอเรืออพยพ")
+    if c.case() is None:  # e.g. the model answer could not be read: say so, not AttributeError
+        c.check("a case is opened", False)
+        return
     if c.case().pending_question == "affected_people_confirmation":
-        c.button("people=yes")
+        c.button("people_confirm=yes")
     case = c.case()
     people = case.incident.affected_people.model_dump()
     c.check("H2 (bedridden grandfather)", case.priority.rule_id == "H2")
