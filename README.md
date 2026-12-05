@@ -61,11 +61,18 @@ Critical ให้คำแนะนำจาก KB และช่องทา�
 เชื่อมบัญชี LINE จริง: [คู่มือ deploy และ Flex Messages](dspy-agent/DEPLOY_LINE.md)
 พร้อมไฟล์ตั้งค่าตัวอย่าง [`.env.line.example`](dspy-agent/.env.line.example)
 
+`docker-compose.yml` เป็นค่าสำหรับ production: ตั้ง `APP_ENV=production` เอง ไม่เปิดพอร์ต 5432 ออก host และต้องตั้ง `POSTGRES_PASSWORD` (ตัวอักษรและตัวเลข) ใน shell หรือไฟล์ `.env` ที่โฟลเดอร์หลัก (ห้าม commit)
+ถ้าใช้ volume เดิมที่สร้างไว้แล้ว รหัสต้องตรงกับตอนที่สร้าง volume เพราะ Postgres อ่าน `POSTGRES_PASSWORD` แค่ครั้งแรก
+
 ```bash
-docker compose up -d --build
+docker compose up -d --build                                              # production
+docker compose -f docker-compose.yml -f docker-compose.dev.yml up -d --build  # development: APP_ENV=development, 5432 เปิดที่ 127.0.0.1
 ```
 
-API อยู่ที่ `http://localhost:8010`
+API อยู่ที่ `http://localhost:8010` ตัวอย่าง `/chat` ด้านล่างใช้ได้โดยไม่ต้องมี token เฉพาะโหมด development
+`APP_ENV` ที่ไม่ใช่ `development` (รวมถึงไม่ได้ตั้ง หรือพิมพ์ผิด) ถือเป็น production เสมอ
+Container รันด้วย user `agent` (ไม่ใช่ root) มี HEALTHCHECK เรียก `/health` และติดตั้ง package จาก `requirements.lock` ที่ pin เวอร์ชันพร้อม hash
+DSPy ไม่ใช้ disk cache (diskcache มีช่องโหว่ PYSEC-2026-2447 ที่ยังไม่มีเวอร์ชันแก้ และ cache จะเก็บข้อความผู้ใช้ไว้บนดิสก์)
 
 ถ้า `APP_ENV=production` ระบบจะไม่ start จนกว่า KB จะมีเอกสารฉุกเฉิน 1669 และ 1784 ที่ผ่านการตรวจ (approved) แล้ว
 เมื่อ Gemini ใช้ไม่ได้ บอทยังตอบเบอร์ฉุกเฉินจากเอกสารเหล่านั้นได้ (ดู [DEPLOY_LINE.md](dspy-agent/DEPLOY_LINE.md) หัวข้อ 2)
@@ -104,7 +111,8 @@ curl -X POST http://localhost:8010/chat -H "Content-Type: application/json" \
 - `POST /chat`
 - `POST /line/webhook` ตรวจ signature และตอบผ่าน LINE Reply API
 - `POST /cases/{case_id}/close` เจ้าหน้าที่หลังบ้านปิดเคส ต้องใช้ admin bearer token
-- `GET /docs`
+- `GET /docs`, `/redoc`, `/openapi.json` เฉพาะ development (production ตอบ 404)
+- `GET /dev/database` เฉพาะ development และต้องใช้ admin bearer token (production ตอบ 404)
 
 ## Pipeline
 

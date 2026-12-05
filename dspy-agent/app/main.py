@@ -28,6 +28,7 @@ import dspy
 import httpx
 from dotenv import load_dotenv
 from fastapi import Depends, FastAPI, Header, HTTPException, Request, Response
+from fastapi.openapi.docs import get_redoc_html, get_swagger_ui_html
 from fastapi.responses import FileResponse
 from pydantic import BaseModel, Field, model_validator
 
@@ -152,6 +153,11 @@ class CloseRequest(BaseModel):
     reason: str = Field(min_length=1)
 
 
+def is_production() -> bool:
+    """Fail closed: only APP_ENV=development turns the development features on."""
+    return os.getenv("APP_ENV", "production").strip().lower() != "development"
+
+
 def configure_dspy() -> str:
     if dspy.settings.lm is not None:  # ตั้งไว้แล้ว เช่น ตอนทดสอบ
         return getattr(dspy.settings.lm, "model", "configured")
@@ -159,6 +165,9 @@ def configure_dspy() -> str:
     if not api_key:
         raise RuntimeError("Missing Gemini API key. Set GEMINI_API_KEY or GOOGLE_API_KEY.")
     model = os.getenv("GEMINI_MODEL", DEFAULT_MODEL)
+    # No disk cache: diskcache has PYSEC-2026-2447 with no fixed release, and the cache
+    # would keep people's messages on disk. DSPy's in-memory cache is unchanged.
+    dspy.configure_cache(enable_disk_cache=False)
     dspy.configure(lm=dspy.LM(model=model, api_key=api_key,
                              timeout=float(os.getenv("GEMINI_TIMEOUT_SECONDS", "20")), num_retries=0))
     return model
@@ -181,7 +190,7 @@ def send_reminders(agent: Agent1, store: Store) -> None:
 
 @asynccontextmanager
 async def lifespan(app: FastAPI):
-    if os.getenv("APP_ENV") == "production":
+    if is_production():
         missing = [name for name in ("LINE_CHANNEL_SECRET", "LINE_USER_HMAC_SECRET", "LINE_CHANNEL_ACCESS_TOKEN")
                    if not os.getenv(name)]
         if missing:
@@ -193,13 +202,13 @@ async def lifespan(app: FastAPI):
     app.state.store = Store(database_url)
     app.state.local_inspector_token = (
         secrets.token_urlsafe(32)
-        if os.getenv("APP_ENV") != "production" and os.getenv("LOCAL_CHAT_INSPECTOR") == "1" and database_url == "sqlite:///:memory:"
+        if not is_production() and os.getenv("LOCAL_CHAT_INSPECTOR") == "1" and database_url == "sqlite:///:memory:"
         else None
     )
     knowledge = KnowledgeBase(os.getenv("KNOWLEDGE_PATH", str(APP_DIR / "knowledge_th.csv")),
                               threshold=float(os.getenv("RAG_THRESHOLD", str(DEFAULT_THRESHOLD))),
                               allow_unreviewed=os.getenv("KB_ALLOW_UNREVIEWED") == "1")
-    if os.getenv("APP_ENV") == "production" and (absent := missing_emergency_contacts(knowledge)):
+    if is_production() and (absent := missing_emergency_contacts(knowledge)):
         # Emergency numbers come only from approved KB documents; without them the
         # bot could not give 1669/1784 to a critical case or during a Gemini outage.
         raise RuntimeError("No approved emergency contact in the Knowledge Base for: " + ", ".join(absent))
@@ -237,7 +246,28 @@ async def lifespan(app: FastAPI):
         app.state.store.close()
 
 
-app = FastAPI(title="DSI490 Flood Agent 1 API", lifespan=lifespan)
+app = FastAPI(title="DSI490 Flood Agent 1 API", lifespan=lifespan,
+              docs_url=None, redoc_url=None, openapi_url=None)
+
+
+def require_development():
+    if is_production():
+        raise HTTPException(status_code=404, detail="Not found")
+
+
+@app.get("/openapi.json", include_in_schema=False, dependencies=[Depends(require_development)])
+def openapi_schema() -> dict:
+    return app.openapi()
+
+
+@app.get("/docs", include_in_schema=False, dependencies=[Depends(require_development)])
+def api_docs():
+    return get_swagger_ui_html(openapi_url="/openapi.json", title=app.title)
+
+
+@app.get("/redoc", include_in_schema=False, dependencies=[Depends(require_development)])
+def api_redoc():
+    return get_redoc_html(openapi_url="/openapi.json", title=app.title)
 
 
 @app.get("/health")
@@ -251,7 +281,7 @@ def health(response: Response) -> dict[str, str]:
 
 
 def require_test_access(authorization: str | None = Header(default=None)):
-    if os.getenv("APP_ENV") == "production":
+    if is_production():
         require_admin(authorization)
 
 
@@ -269,7 +299,7 @@ def chat(payload: ChatRequest) -> TurnOutput:
 @app.get("/dev/chat", include_in_schema=False)
 def dev_chat(request: Request) -> FileResponse:
     """หน้าแชตจำลอง LINE สำหรับทดสอบ เรียก POST /chat เหมือนกัน"""
-    if os.getenv("APP_ENV") == "production":
+    if is_production():
         raise HTTPException(status_code=404, detail="Not found")
     response = FileResponse(APP_DIR / "static" / "chat.html")
     response.headers["Cache-Control"] = "no-store"
@@ -280,7 +310,7 @@ def dev_chat(request: Request) -> FileResponse:
 
 
 def require_local_inspector(request: Request):
-    if os.getenv("APP_ENV") == "production":
+    if is_production():
         raise HTTPException(status_code=404, detail="Not found")
     token = getattr(app.state, "local_inspector_token", None)
     if not token:
@@ -342,7 +372,7 @@ def require_admin(authorization: str | None = Header(default=None)):
         raise HTTPException(status_code=403, detail="Forbidden")
 
 
-@app.get("/dev/database", dependencies=[Depends(require_admin)], include_in_schema=False)
+@app.get("/dev/database", dependencies=[Depends(require_development), Depends(require_admin)], include_in_schema=False)
 def dev_database(user_id: str):
     """อ่านแถวที่บันทึกจริง เฉพาะผู้ใช้ที่เลือก สำหรับผู้ดูแลหน้าทดสอบ"""
     with user_locks.hold(user_id):

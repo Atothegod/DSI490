@@ -16,7 +16,8 @@ python3 -c 'import secrets; print(secrets.token_urlsafe(32))'
 ```
 
 เก็บ HMAC secret ให้คงที่ เพราะใช้ผูก LINE user กับบัญชีภายใน การเปลี่ยนค่าจะเปลี่ยนรหัสบัญชีภายใน
-`APP_ENV=production` ปิด `/dev/chat` และ `/dev/inspector`; `/chat` ต้องใช้ admin bearer token
+`APP_ENV=production` ปิด `/dev/chat`, `/dev/inspector`, `/dev/database`, `/docs`, `/redoc` และ `/openapi.json` (ตอบ 404); `/chat` ต้องใช้ admin bearer token
+ค่าใดที่ไม่ใช่ `development` รวมถึงไม่ได้ตั้งค่า ถือเป็น production และ `docker-compose.yml` ตั้ง `APP_ENV=production` ไว้เองแล้ว
 `LINE_MESSAGE_STYLE=flex` เปิดการ์ด หรือใช้ `text` เพื่อกลับเป็นข้อความและ Quick Reply
 
 ## 2. เอกสารความรู้
@@ -38,9 +39,12 @@ python3 -c 'import secrets; print(secrets.token_urlsafe(32))'
 จากโฟลเดอร์หลักของโปรเจกต์:
 
 ```bash
+export POSTGRES_PASSWORD=...   # ตัวอักษรและตัวเลข; volume เดิมต้องใช้รหัสเดิม
 docker compose up -d --build
 curl http://127.0.0.1:8010/health
 ```
+
+Postgres ไม่เปิดพอร์ตออก host มีแค่ agent ที่เข้าถึงได้ผ่าน network ของ compose ส่วน container agent รันด้วย user ที่ไม่ใช่ root และมี HEALTHCHECK ที่เรียก `/health`
 
 `/health` ตอบ 200 เมื่อฐานข้อมูลใช้ได้ และ 503 เมื่อเชื่อมต่อไม่ได้หรือ connection เต็ม (รอไม่เกิน 2 วินาที) ถ้า PostgreSQL restart ระบบจะเชื่อมต่อใหม่เองในคำขอถัดไป
 Webhook ตรวจ signature บันทึก event ลงตาราง `webhook_inbox` แล้วตอบ 200 ทันที โดยไม่รอ Gemini ส่วนการประมวลผลทำใน worker (`LINE_WORKERS` ค่าเริ่มต้น 4)
