@@ -240,6 +240,16 @@ def elderly_in_incident(text: str) -> dict[str, int] | None:
     """Propose distinct relatives explicitly described as affected in one incident."""
     if re.search(r"คนละบ้าน|อีกบ้าน|ไม่ใช่|เปลี่ยนเป็น|แทน|ถ้า|หาก", text):
         return None
+    counted = list(re.finditer(r"(?:^|[\s,]|มี|และ|กับ|ส่วน)(?:คุณ)?(?:ตา|ยาย|ปู่|ย่า)\S{0,12}?\s*([1-9])\s*คน", text))
+    if counted:
+        # "ตาติดเตียง 1 คน" (owner, HTML chat 2026-12-06): a grandparent given with a count is
+        # proposed as elderly, together with any group counts in the same message.
+        out: dict[str, int] = {}
+        for m in _COUNT_IN_INCIDENT.finditer(text):
+            group = _ROLE_GROUPS[m["role"]]
+            out[group] = out.get(group, 0) + int(m["count"])
+        out["elderly"] = out.get("elderly", 0) + sum(int(m[1]) for m in counted)
+        return out
     roles = set(re.findall(
         r"(?:^|[\s,]|และ|กับ|ส่วน)(?:คุณ)?(ตา|ยาย|ปู่|ย่า)\s*"
         r"(?=(?:กำลัง|ยัง)?(?:ชัก|หมดสติ|ติดเตียง|ติดอยู่|เดินไม่ได้|ออกไม่ได้|อพยพไม่ได้))",
