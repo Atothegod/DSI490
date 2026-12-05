@@ -30,4 +30,4 @@ def test_other_uses_of_chak_are_not_a_seizure(text):
 
 
 def test_ruleset_version_bumped():
-    assert RULESET_VERSION == "1.2.3"
+    assert RULESET_VERSION >= "1.2.3"  # 1.2.4 (เดินเองไม่ได้) came later
