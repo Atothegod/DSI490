@@ -17,7 +17,7 @@ import logging
 import re
 from contextlib import nullcontext
 from dataclasses import dataclass, field
-from datetime import timedelta
+from datetime import datetime, timedelta
 from pathlib import Path
 from typing import Callable
 
@@ -72,6 +72,7 @@ log = logging.getLogger("agent1")
 
 APP_DIR = Path(__file__).resolve().parent
 DRAFT_REMINDER_AFTER = timedelta(minutes=30)
+HOTLINES_SHOWN_RECENTLY = timedelta(hours=1)  # the greeting showed the numbers
 SUMMARY_MESSAGES = 3
 # คำถามเติมบริบทของปัญหาถามได้ไม่เกินนี้ต่อเคส ครบแล้วพักเรื่องรายละเอียด (ไม่ถือว่าครบ) ไปเก็บข้อมูลอื่นต่อ
 MAX_CONTEXT_ASKS = 3  # legacy: no longer a cap (owner 2026-12-05 17:53); detail asks pause like every item
@@ -214,6 +215,8 @@ class Agent1:
                 reply.add(self.t["privacy_notice_emergency"])
                 reply.add("\n".join(self.t["privacy_emergency_channels"][number] for number, _ in channels))
                 reply.kb_doc_ids.extend(doc.kb_doc_id for _, doc in channels)
+                user["hotlines_shown_at"] = now_bkk().isoformat()
+                self.store.save_user(user)
             reply.add(self.t["privacy_notice"])
             reply.quick_replies = [QuickReply(label=self.labels["consent_yes"], data="consent=yes"),
                                    QuickReply(label=self.labels["consent_no"], data="consent=no")]
@@ -1569,6 +1572,14 @@ class Agent1:
     def _open_case(self, user) -> Case:
         case = self.store.new_case(user["user_ref"])
         user["current_case_id"] = case.case_id
+        try:
+            shown = datetime.fromisoformat(user["hotlines_shown_at"]) if user.get("hotlines_shown_at") else None
+        except ValueError:
+            shown = None
+        if shown and now_bkk() - shown <= HOTLINES_SHOWN_RECENTLY:
+            # The greeting just showed 🚑 1669 / 🆘 1784 (owner, HTML chat 2026-12-06 02:19
+            # "ไม่ต้องแสดงซ้ำๆ"). Critical still gets them at once (emergency_notified).
+            case.hotlines_given = True
         self.store.add_event(case.case_id, "case_created", {})
         self._refresh_priority(case)
         return case

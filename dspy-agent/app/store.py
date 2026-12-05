@@ -76,6 +76,7 @@ _LATEST_V4 = _LATEST.replace("v.priority_level, v.priority_reason", "COALESCE(v.
 _ADDED_COLUMNS = (
     ("case_versions", "priority_evaluated_at", "TEXT"),
     ("case_versions", "priority_rules_version", "TEXT"),
+    ("users", "hotlines_shown_at", "TEXT"),  # 0005
 )
 _CONTACTS = """SELECT k.case_id, k.version, k.first_name, k.last_name, k.phone_number FROM case_version_contacts k
     WHERE k.version = (SELECT MAX(k2.version) FROM case_version_contacts k2 WHERE k2.case_id = k.case_id)"""
@@ -97,6 +98,7 @@ MIGRATIONS = (
     ("0002", "SELECT on the pipeline contract for the pipeline roles that exist"),
     ("0003", "pending_turns: messages received during a model outage, assessed later in order"),
     ("0004", "push_outbox: LINE pushes that failed, retried later in order"),
+    ("0005", "users.hotlines_shown_at: when the greeting last showed 1669/1784, so a new case does not repeat them"),
 )
 # Holds references only (message_id); the text stays in case_raw_messages under the data policy.
 _PENDING_TURNS = """CREATE TABLE IF NOT EXISTS pending_turns (
@@ -356,19 +358,20 @@ class Store(_Inbox, _Pending, _Outbox):
 
     def user(self, user_ref: str) -> dict:
         with self.transaction() as c:
-            row = self._exec(c, "SELECT consent, consent_at, current_case_id, pending_question, held_message_id FROM users WHERE user_ref=?",
-                             (user_ref,)).fetchone()
+            row = self._exec(c, "SELECT consent, consent_at, current_case_id, pending_question, held_message_id, "
+                                "hotlines_shown_at FROM users WHERE user_ref=?", (user_ref,)).fetchone()
             if row is None:
                 self._exec(c, "INSERT INTO users (user_ref, created_at) VALUES (?,?)", (user_ref, now_bkk().isoformat()))
-                row = (None,) * 5
-        keys = ("consent", "consent_at", "current_case_id", "pending_question", "held_message_id")
+                row = (None,) * 6
+        keys = ("consent", "consent_at", "current_case_id", "pending_question", "held_message_id", "hotlines_shown_at")
         return dict(user_ref=user_ref, **dict(zip(keys, row)))
 
     def save_user(self, user: dict) -> None:
         with self.transaction() as c:
-            self._exec(c, "UPDATE users SET consent=?, consent_at=?, current_case_id=?, pending_question=?, held_message_id=? WHERE user_ref=?",
+            self._exec(c, "UPDATE users SET consent=?, consent_at=?, current_case_id=?, pending_question=?, held_message_id=?, "
+                          "hotlines_shown_at=? WHERE user_ref=?",
                        (user["consent"], user["consent_at"], user["current_case_id"], user["pending_question"],
-                        user["held_message_id"], user["user_ref"]))
+                        user["held_message_id"], user.get("hotlines_shown_at"), user["user_ref"]))
 
     def set_line_id(self, user_ref: str, line_user_id: str) -> None:
         with self.transaction() as c:
