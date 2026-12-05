@@ -184,3 +184,11 @@ Why: both are under- or mis-triage the owner already reported as bugs, and Gemin
   - **bot:** ขออภัยค่ะ ตอนนี้ระบบอ่านข้อความไม่ได้ชั่วคราว ระบบเก็บข้อความนี้ไว้แล้ว และจะประมวลผลให้อัตโนมัติเมื่อกลับมาใช้งานได้ ไม่ต้องส่งซ้ำนะคะ หากมีคนหมดสติ บาดเจ็บรุนแรง ติดอยู่ หรือมีอันตรายต่อชีวิต โปรดติดต่อช่องทางฉุกเฉินด้านล่างทันทีค่ะ /  / • สายด่วน 1669 แจ้งเหตุเจ็บป่วยฉุกเฉิน (สพฉ.) — 1669 /  / • สายด่วน 1784 กรมป้องกันและบรรเทาสาธารณภัย (ปภ.) — 1784
 - **user:** [background] drain + retry · level C1
   - **bot:** FLOOD CARE / แชร์จุดที่ต้องการความช่วยเหลือ / กดปุ่มแชร์ตำแหน่งใต้ข้อความนี้ / ระบบกลับมาใช้งานได้แล้ว และอ่านข้อความที่ส่งไว้ก่อนหน้าแล้วค่ะ /  / เป็นเหตุฉุกเฉิน โทรขอความช่วยเหลือได้ทันทีค่ะ /  / 🚑 1669 — เจ็บป่วยหรือบาดเจ็บฉุกเฉิน / 🆘 1784 — แจ้งเหตุภัยพิบัติและขอความช่วยเหลือ /  / โปรดตรวจสอบว่าบริเวณนั้นปลอดภัยจากไฟรั่วและน้ำไหลแรงก่อนเข้าช่วยเหลือค่ะ หากคุณแม่หมดสติและไม่หายใจ ให้โทร 1669 ทันทีเพื่อขอความช่วยเหลือและประเมินอาการค่ะ /  / ช่วยแชร์หมุดจุดเกิดเหตุผ่านปุ่มด้านล่างได้ไหมคะ? หากแจ้งแทนคนอื่น ให้ส่งหมุดที่เขาอยู่ตอนนี้นะคะ
+
+## Re-check after Ruleset 1.2.7 (a583725)
+
+The owner approved 1.2.7 with conditions (fallback judged by context, problem separate from request, re-evaluation from all facts, audit evidence, regression tests, changelog). Conversations 06 and 09 were run again with real Gemini, with the checks changed to the owner's rules:
+
+- **06 food to boat: PASS.** "เปลี่ยนจากขออาหารเป็นขอเรือค่ะ" keeps the food shortage (M1) and records the boat request. Gemini quoted the switch message itself as the food evidence, so the reason now reads "ขาดสิ่งจำเป็น: เปลี่ยนจากขออาหารเป็นขอเรือค่ะ".
+- **09 multi-person: PASS on the second try.** H2 from the rule ("ตาติดเตียง 1 คน"), a `risk_fact_rule_fallback` event with the user's words, and the bot asks for the counts instead of recording 3. On the first try Gemini answered in 2 s but the answer could not be used; the bot treated it as an outage (held the message, gave 1669/1784), as designed.
+- Cost of the re-check: 4 calls, about 0.005 USD. **Total for the whole run: about 39 calls and 0.039 USD** of the approved 60 calls and 0.10 USD.
