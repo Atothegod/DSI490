@@ -159,10 +159,24 @@ class KnowledgeBase:
     def hotline(self, number: str) -> KBDoc | None:
         # A hotline field may list several numbers. Never use an entire article
         # as a contact card, or select a medical/prevention article by number.
+        # The number must also appear in the document itself, so a mistyped
+        # hotline field cannot put an unrelated number on a contact card.
         candidates = [d for d in self.docs if d.category == "emergency"
-                      and number in [n.strip() for n in d.hotline.split(";")]]
+                      and number in [n.strip() for n in d.hotline.split(";")]
+                      and number in d.title + d.text]
         candidates.sort(key=lambda d: (number not in d.title, d.hotline != number))
         if not candidates:
             return None
         doc = candidates[0]
         return replace(doc, hotline=number, text=f"{doc.title} — {number}")
+
+
+REQUIRED_EMERGENCY_NUMBERS = ("1669", "1784")
+
+
+def missing_emergency_contacts(kb: KnowledgeBase) -> list[str]:
+    """Required hotlines with no approved, reviewed emergency document behind them.
+
+    The bot's emergency numbers come only from these documents, never from the LLM,
+    so production must not start while any of them is missing."""
+    return [n for n in REQUIRED_EMERGENCY_NUMBERS if kb.hotline(n) is None]

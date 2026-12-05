@@ -28,7 +28,7 @@ from fastapi.responses import FileResponse
 from pydantic import BaseModel, Field, model_validator
 
 from .agent import Agent1
-from .knowledge import DEFAULT_THRESHOLD, KnowledgeBase
+from .knowledge import DEFAULT_THRESHOLD, KnowledgeBase, missing_emergency_contacts
 from .response import ResponseGenerator
 from .schemas import TurnOutput
 from .store import Store
@@ -131,6 +131,8 @@ async def lifespan(app: FastAPI):
                    if not os.getenv(name)]
         if missing:
             raise RuntimeError("Missing production LINE settings: " + ", ".join(missing))
+        if os.getenv("KB_ALLOW_UNREVIEWED") == "1":
+            raise RuntimeError("KB_ALLOW_UNREVIEWED=1 is not allowed in production")
     app.state.model = configure_dspy()
     database_url = os.getenv("DATABASE_URL", "sqlite:///agent1.sqlite3")
     app.state.store = Store(database_url)
@@ -142,6 +144,10 @@ async def lifespan(app: FastAPI):
     knowledge = KnowledgeBase(os.getenv("KNOWLEDGE_PATH", str(APP_DIR / "knowledge_th.csv")),
                               threshold=float(os.getenv("RAG_THRESHOLD", str(DEFAULT_THRESHOLD))),
                               allow_unreviewed=os.getenv("KB_ALLOW_UNREVIEWED") == "1")
+    if os.getenv("APP_ENV") == "production" and (absent := missing_emergency_contacts(knowledge)):
+        # Emergency numbers come only from approved KB documents; without them the
+        # bot could not give 1669/1784 to a critical case or during a Gemini outage.
+        raise RuntimeError("No approved emergency contact in the Knowledge Base for: " + ", ".join(absent))
     if not knowledge.docs:
         log.warning("Knowledge Base ว่าง: ยังไม่มีเอกสารที่ผ่านผู้ตรวจ (ตั้ง KB_ALLOW_UNREVIEWED=1 เฉพาะตอนพัฒนา)")
     app.state.agent = Agent1(app.state.store, knowledge,
