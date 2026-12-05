@@ -129,7 +129,7 @@ class CaseStatus(str, Enum):
 
 class IntakeStatus(str, Enum):
     COLLECTING = "collecting"
-    AWAITING_USER_INPUT = "awaiting_user_input"  # ถามครบ 2 ครั้งทุก Slot ที่ขาดแล้ว
+    AWAITING_USER_INPUT = "awaiting_user_input"  # ไม่มีข้อที่ขาดซึ่งควรถามตอนนี้ (ตอบไม่ได้ หรือพักไว้)
     AWAITING_CONFIRMATION = "awaiting_confirmation"
     CONFIRMED = "confirmed"
 
@@ -153,7 +153,10 @@ SLOT_LABELS_TH = {
     SlotName.AFFECTED_PEOPLE: "จำนวนผู้ประสบภัย", SlotName.LOCATION: "หมุดจุดเกิดเหตุ",
     SlotName.FIRST_NAME: "ชื่อ", SlotName.LAST_NAME: "นามสกุล", SlotName.PHONE_NUMBER: "เบอร์โทรศัพท์",
 }
-MAX_SLOT_ASKS = 2
+MAX_SLOT_ASKS = 2  # legacy: no longer a limit (owner decision 2026-12-05); kept for old imports
+# A missing item asked twice in a row while the user added nothing new is paused until
+# new information arrives, so the bot never repeats a question on its own without end.
+IGNORED_ASKS_BEFORE_PAUSE = 2
 
 
 class SlotStatus(str, Enum):
@@ -168,6 +171,10 @@ class SlotState(StrictModel):
     asked_at: datetime | None = None
     answered_at: datetime | None = None
     evidence: str | None = None  # ไม่เก็บค่า PII ในช่องนี้
+    unable: bool = False  # ผู้ใช้บอกว่าให้ข้อมูลนี้ไม่ได้ (เช่น ไม่มีเบอร์ ส่งหมุดไม่ได้): ไม่ถามซ้ำ แต่รับถ้าส่งมาเอง
+    asked_rev: int | None = None  # draft_rev ตอนถามล่าสุด
+    ignored: int = Field(default=0, ge=0)  # ถามแล้วผู้ใช้ไม่ได้ให้ข้อมูลใหม่ติดกันกี่ครั้ง
+    paused_rev: int | None = None  # พักถามจนกว่า draft_rev จะมากกว่านี้ (มีข้อมูลใหม่)
 
     @property
     def satisfied(self) -> bool:

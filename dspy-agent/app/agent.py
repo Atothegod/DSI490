@@ -25,12 +25,14 @@ from .case import (
     Case,
     all_slots_satisfied,
     append_raw,
+    askable,
     diff_snapshots,
     mark_asked,
     mask_phone,
     missing_notice,
     missing_slots,
     next_slot,
+    note_unanswered,
     refresh_slots,
     summary_text,
     version_snapshot,
@@ -45,7 +47,7 @@ from .schemas import (
     AFFECTED_GROUPS,
     AFFECTED_LABELS_TH,
     AffectedPeople,
-    MAX_SLOT_ASKS,
+    IGNORED_ASKS_BEFORE_PAUSE,
     PriorityLevel,
     SLOT_LABELS_TH,
     CaseIntent,
@@ -92,6 +94,11 @@ _NOT_A_NAME = ("น้ำ", "ท่วม", "ช่วย", "ไม่", "ทำ
 # ข้อความรับทราบ/ขอเวลา ที่ไม่ใช่คำตอบของ Slot เช่น "โอเค" "เดี๋ยวนะ" "รอแป๊บ" "ขอเวลาแป๊บนึง"
 _FILLER = re.compile(r"^(?:(?:โอเค|โอเช|ตกลง|ได้เลย|ได้|รอ|เดี๋ยว|แป๊บ|แปป|นึง|สักครู่|ขอเวลา|ขอบคุณ|ขอบใจ|สวัสดี|อืม|เออ"
                      r"|จ้า|จ๊ะ|ค่ะ|คะ|ครับ|คับ|ใช่|รับทราบ|เข้าใจ|ก่อน|นะ|น่า|แล้ว|เลย|ok|okay)\s*)+$", re.IGNORECASE)
+# "I can't give this" answers to a contact or pin question (not to the people count,
+# where "ไม่มีเด็ก" is an answer). The bot stops asking that item and moves on.
+_UNABLE = re.compile(r"ไม่(?:มี|รู้|ทราบ|สะดวก|อยาก|ขอ|ได้|เป็น)|จำไม่ได้|(?:ส่ง|กด|แชร์|ทำ)(?:หมุด|ตำแหน่ง)?ไม่(?:ได้|เป็น)")
+_UNABLE_SLOTS = (SlotName.LOCATION, SlotName.FIRST_NAME, SlotName.LAST_NAME, SlotName.PHONE_NUMBER)
+_PHONE_ONLY = re.compile(r"(?:เบอร์(?:โทรศัพท์|โทร)?|โทร)?\s*[\d +().-]{9,}\s*(?:ครับ|ค่ะ|คะ)?")
 _CONTEXT_ADMIN = re.compile(r"ผู้ประสบภัย|นามสกุล|ชื่อจริง|เบอร์โทร|หมุด|พิกัด|ทั้งหมดกี่คน|แบ่ง.*กลุ่ม|ระดับน้ำ|น้ำ.{0,30}(?:สูง|ลึก|ท่วมถึง|ถึงระดับ|แค่ไหน|เท่าไร|เท่าไหร่|กี่เมตร|กี่เซน|ถึงไหน)")
 
 ExtractFn = Callable[[str, IncidentData, "str | None", str], Extraction]
@@ -215,6 +222,17 @@ class Agent1:
             if re.fullmatch(r"(?:ไม่ใช่|ไม่ใช้|ไม่|ข้อมูลใหม่)(?:ครับ|ค่ะ|คะ)?", answer):
                 self._reuse_contact(case, False, reply)
                 return self._finish(user, case, reply)
+
+        unable_slot = next((s for s in _UNABLE_SLOTS if case and case.pending_question == s.value), None)
+        if (unable_slot is not None and len(f.text.strip()) <= 30 and _UNABLE.search(f.text)
+                and not f.phones and not is_medical_or_distress(f.text)):
+            case.last_user_at = now_bkk()
+            case.slots[unable_slot].unable = True
+            case.pending_question = None
+            case.touch(changed=True)
+            reply.add(self.t["slot_unable"].format(label=SLOT_LABELS_TH[unable_slot]))
+            self._continue(case, reply)
+            return self._finish(user, case, reply)
 
         if case and re.search(r"มีคนอยู่ด้วย\s*\d+", f.text):
             case.pending_question = SlotName.AFFECTED_PEOPLE.value
@@ -370,6 +388,9 @@ class Agent1:
             parts = self._name_parts(text)
             if missing and parts and (len(parts) == 2 or len(missing) == 1):
                 pending = missing[0].value
+        if (pending != SlotName.PHONE_NUMBER.value and f.phones and not case.personal.phone_number
+                and _PHONE_ONLY.fullmatch(normalize_text(text).strip())):
+            pending = SlotName.PHONE_NUMBER.value  # a phone number sent on its own, asked or not
         if pending == SlotName.PHONE_NUMBER.value and f.phones:
             case.personal.phone_number = f.phones[0]
         elif pending in (SlotName.FIRST_NAME.value, SlotName.LAST_NAME.value) and (parts := self._name_parts(text)):
@@ -804,20 +825,21 @@ class Agent1:
         if case.intake_status == IntakeStatus.CONFIRMED:
             reply.quick_replies = [QuickReply(label=self.labels["new_case"], data="new_case")]
             return
+        note_unanswered(case)
+        help_askable = self._note_help_unanswered(case)
         self._notify_emergency(case, reply)
         if self._is_critical(case):
+            # Same process as every level; only the pin is asked first (owner decision 2026-12-05).
             case.consultation_active = False
-            if case.personal.location is None and case.slots[SlotName.LOCATION].ask_count < MAX_SLOT_ASKS:
-                mark_asked(case, SlotName.LOCATION)
-                case.intake_status = IntakeStatus.COLLECTING
-                reply.add(self.t["ask"]["location"])
-                reply.quick_replies = [QuickReply(type="location", label=self.labels["share_location"])]
+            if case.personal.location is None and askable(case, SlotName.LOCATION):
+                self._ask_slot(case, reply, SlotName.LOCATION)
                 return
-        if case.incident.problem and case.help_status == "missing":
+        if case.incident.problem and case.help_status == "missing" and help_askable:
             case.pending_question = "requested_help"
             case.intake_status = IntakeStatus.COLLECTING
             case.help_ask_count += 1
-            reply.add(self.t["ask_requested_help"] if case.help_ask_count <= 2 else "ยังไม่ทราบความช่วยเหลือที่ต้องการค่ะ เลือกด้านล่างหรือพิมพ์บอกได้เมื่อพร้อมนะคะ")
+            case.help_asked_rev = case.draft_rev
+            reply.add(self.t["ask_requested_help"] if case.help_ask_count < 2 else "ยังไม่ทราบความช่วยเหลือที่ต้องการค่ะ เลือกด้านล่างหรือพิมพ์บอกได้เมื่อพร้อมนะคะ")
             ref = f"{case.case_id}:{case.draft_rev}"
             reply.quick_replies = [QuickReply(label=label, data=f"request_help={key}:{ref}") for key,label in (
                 ("food", "อาหารและน้ำดื่ม"), ("boat", "เรือช่วยอพยพ"), ("consult", "ปรึกษาเบื้องต้น"), ("unsure", "ยังไม่แน่ใจ"))]
@@ -866,22 +888,16 @@ class Agent1:
             return
         if self._offer_reuse_contact(case, reply):
             return
-        slot = (SlotName.AFFECTED_PEOPLE if count_unclear and not case.slots[SlotName.AFFECTED_PEOPLE].satisfied
+        slot = (SlotName.AFFECTED_PEOPLE if count_unclear and askable(case, SlotName.AFFECTED_PEOPLE)
                 else next_slot(case))
         if slot == SlotName.PROBLEM:
             # Detail questions are handled above; a paused problem is reported in the missing notice instead.
-            slot = next((s for s in missing_slots(case) if s != SlotName.PROBLEM and case.slots[s].ask_count < MAX_SLOT_ASKS), None)
+            slot = next((s for s in missing_slots(case) if s != SlotName.PROBLEM and askable(case, s)), None)
         if slot is not None:
-            question = self.t["ask"]["affected_people_unclear" if count_unclear and slot == SlotName.AFFECTED_PEOPLE else slot.value]
-            if resumed and case.pending_question == slot.value:
-                question = self.t["resume_prefix"].format(label=SLOT_LABELS_TH[slot]) + question
-            mark_asked(case, slot)
-            case.intake_status = IntakeStatus.COLLECTING
-            reply.add(question)
-            if slot == SlotName.LOCATION:
-                reply.quick_replies = [QuickReply(type="location", label=self.labels["share_location"])]
+            self._ask_slot(case, reply, slot, resumed=resumed, count_unclear=count_unclear)
             return
-        # ถามครบ 2 ครั้งทุก Slot ที่ขาดแล้ว: แจ้งครั้งเดียว ไม่นับเป็นคำถามครั้งที่ 3
+        # Nothing to ask now: every missing item was declined by the user or is paused
+        # until new information arrives. Say what is missing once; never re-ask on its own.
         case.pending_question = None
         case.intake_status = IntakeStatus.AWAITING_USER_INPUT
         if not case.missing_notice_sent:
@@ -892,6 +908,37 @@ class Agent1:
                 reply.quick_replies = [QuickReply(type="location", label=self.labels["share_location"])]
         elif not reply.parts:
             reply.add(self.t["missing_idle"])  # ไม่ถามซ้ำ ตอบรับสั้น ๆ เพื่อให้ LINE มีข้อความตอบกลับเสมอ
+
+    def _ask_slot(self, case: Case, reply: Reply, slot: SlotName, *, resumed: bool = False,
+                  count_unclear: bool = False) -> None:
+        """First ask uses the usual wording; later asks are worded differently and offer
+        another way to answer, or to say it cannot be given."""
+        state = case.slots[slot]
+        if count_unclear and slot == SlotName.AFFECTED_PEOPLE:
+            question = self.t["ask"]["affected_people_unclear"]
+        elif state.ask_count and (alts := self.t["ask_alt"].get(slot.value)):
+            question = alts[(state.ask_count - 1) % len(alts)]
+        else:
+            question = self.t["ask"][slot.value]
+        if resumed and case.pending_question == slot.value:
+            question = self.t["resume_prefix"].format(label=SLOT_LABELS_TH[slot]) + question
+        mark_asked(case, slot)
+        case.intake_status = IntakeStatus.COLLECTING
+        reply.add(question)
+        if slot == SlotName.LOCATION:
+            reply.quick_replies = [QuickReply(type="location", label=self.labels["share_location"])]
+
+    @staticmethod
+    def _note_help_unanswered(case: Case) -> bool:
+        """The help question follows the same no-endless-repeat rule as the other items."""
+        if case.pending_question == "requested_help" and case.help_asked_rev is not None:
+            if case.draft_rev == case.help_asked_rev:
+                case.help_ignored += 1
+                if case.help_ignored >= IGNORED_ASKS_BEFORE_PAUSE:
+                    case.help_paused_rev, case.help_ignored = case.draft_rev, 0
+            else:
+                case.help_ignored = 0
+        return case.help_paused_rev is None or case.draft_rev > case.help_paused_rev
 
     def _ask_assessment(self, case: Case, reply: Reply) -> None:
         """P1 is pending, never a final medium assessment or an exportable case."""

@@ -18,7 +18,7 @@ from .schemas import (
     AFFECTED_LABELS_TH,
     AffectedPeople,
     CasePriority,
-    MAX_SLOT_ASKS,
+    IGNORED_ASKS_BEFORE_PAUSE,
     RiskFacts,
     SLOT_LABELS_TH,
     CaseStatus,
@@ -92,6 +92,9 @@ class Case(StrictModel):
     help_status: Literal["missing", "known", "unsure", "none"] = "missing"
     help_evidence: str | None = None
     help_ask_count: int = Field(default=0, ge=0)
+    help_asked_rev: int | None = None
+    help_ignored: int = Field(default=0, ge=0)
+    help_paused_rev: int | None = None
     conversation_summary: str = ""
     conversation_context: ConversationContext = Field(default_factory=ConversationContext)
 
@@ -204,10 +207,37 @@ def all_slots_satisfied(case: Case) -> bool:
     return not missing_slots(case)
 
 
+def askable(case: Case, slot: SlotName) -> bool:
+    """A missing item may be asked unless the user said they cannot give it, or it is
+    paused after being ignored and nothing new has arrived since. There is no fixed
+    number of asks (owner decision 2026-12-05)."""
+    state = case.slots[slot]
+    return (not state.satisfied and not state.unable
+            and (state.paused_rev is None or case.draft_rev > state.paused_rev))
+
+
+def note_unanswered(case: Case) -> None:
+    """Called once per turn before choosing the next question: if the item asked last
+    turn is still missing and the turn added nothing new, count it as ignored."""
+    try:
+        slot = SlotName(case.pending_question)
+    except ValueError:
+        return
+    state = case.slots[slot]
+    if slot == SlotName.PROBLEM or state.satisfied or state.asked_rev is None:
+        return
+    if case.draft_rev != state.asked_rev:
+        state.ignored = 0  # the user is still engaged; ask again in other words
+        return
+    state.ignored += 1
+    if state.ignored >= IGNORED_ASKS_BEFORE_PAUSE:
+        state.paused_rev, state.ignored = case.draft_rev, 0
+
+
 def next_slot(case: Case, prefer: SlotName | None = None) -> SlotName | None:
-    """Slot บังคับที่ยังขาดและถามไม่ถึง 2 ครั้ง
+    """Slot บังคับที่ยังขาดและถามได้ตอนนี้ (ดู askable)
     prefer ใช้ถามยืนยันทันทีเมื่อข้อมูลกำกวม เช่น จำนวนผู้ประสบภัย"""
-    candidates = [s for s in missing_slots(case) if case.slots[s].ask_count < MAX_SLOT_ASKS]
+    candidates = [s for s in missing_slots(case) if askable(case, s)]
     if prefer in candidates:
         return prefer
     return candidates[0] if candidates else None
@@ -217,6 +247,7 @@ def mark_asked(case: Case, slot: SlotName) -> None:
     state = case.slots[slot]
     state.ask_count += 1
     state.asked_at = now_bkk()
+    state.asked_rev = case.draft_rev
     case.pending_question = slot.value
 
 

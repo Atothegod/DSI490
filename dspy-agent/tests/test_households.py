@@ -63,8 +63,10 @@ def test_companions_are_clarified_without_mutation():
 
 
 def test_missing_help_offers_choices_after_two_asks():
+ # 2026-12-05 owner decision: no endless repeats. The second ask already offers the choices;
+ # a third ask without anything new from the user is paused (test_one_process.py).
  a,c=setup();c.help_status='missing';c.help_evidence=None
- for _ in range(4):
+ for _ in range(2):
   r=Reply();a._continue(c,r)
  assert a.t['ask_requested_help'] not in r.parts
  assert len(r.quick_replies)==4
