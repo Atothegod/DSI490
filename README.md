@@ -8,7 +8,7 @@ FastAPI service ของ Agent 1 บน LINE Official Account: รับแจ�
 ## Current data contract (v4)
 
 `problem` รวมปัญหา สถานการณ์ อาการ และความช่วยเหลือที่ต้องการไว้ด้วยกัน ไม่มี `needs` แยก
-Priority คือความเร่งด่วนในการช่วยเหลือ ไม่ใช่ความรุนแรงของน้ำท่วม ใช้ Project-defined Ruleset `1.1.2` ใน `app/priority.py` (ตารางกฎเหมือน 1.1.1)
+Priority คือความเร่งด่วนในการช่วยเหลือ ไม่ใช่ความรุนแรงของน้ำท่วม ใช้ Project-defined Ruleset `1.2.0` ใน `app/priority.py`
 DSPy สกัด Risk Facts แบบ true / false / unknown พร้อมหลักฐานราย fact โค้ดเลือกกฎแรกที่เข้าเงื่อนไข ข้อมูลไม่พอจะพักเป็น P1 และถามข้อมูลเพิ่มก่อนยืนยัน ไม่ส่งระดับที่เดาหรือ null ไป Pipeline
 เมื่อ context ครบ ให้ผู้ใช้ตรวจและยืนยันก่อนส่งหลังบ้าน สำหรับการปรึกษาจะคุยต่อได้โดยไม่บังคับถามข้อมูลติดต่อ
 เมื่อพร้อมส่งต่อกด “กรอกข้อมูลส่งต่อ” เพื่อเติมจำนวนคน พิกัด และข้อมูลติดต่อ
@@ -23,19 +23,28 @@ PostgreSQL role เดิมต้องเพิ่ม `GRANT SELECT ON pipelin
 
 | Rule | เงื่อนไข | ระดับ |
 | --- | --- | --- |
-| C1 | life_threat=true | critical |
+| C1 | life_threat=true (รวมไฟดูด) | critical |
+| C2 | no_escape_route=true และ imminent_danger=true | critical |
+| C3 | missing_in_danger=true (สูญหายจากเหตุคุกคามชีวิตโดยตรง) | critical |
 | H1 | trapped=true และ water_rising=true | high |
-| H2 | cannot_self_evacuate=true และ in_safe_place ไม่ใช่ true (รวม unknown ตามกฎนี้โดยเฉพาะ) | high |
-| H3 | water_rising=true และ in_safe_place=false | high |
-| H4 | essential_medication_risk=true | high |
-| H5 | trapped=true และ unsafe_to_evacuate=true | high |
+| H2 | cannot_self_evacuate=true และ in_safe_place ไม่ใช่ true (รวม unknown) | high |
+| H3 | in_safe_place=false | high |
+| H4 | essential_medication_risk=true (ขาดหรือใกล้จะขาด และผู้แจ้งบอกว่าขาดไม่ได้/อันตรายร้ายแรง) | high |
+| H5 | unsafe_to_evacuate=true และ (trapped=true หรือ needs_evacuation=true) | high |
+| H6 | unaccompanied_child=true | high |
+| H7 | missing_person=true | high |
+| H8 | no_escape_route=true และ in_safe_place ไม่ใช่ true (บอทถามต่อเรื่องอันตรายใกล้ตัว) | high |
 | M1 | basic_needs_unmet=true | medium |
-| M2 | trapped=true | medium |
+| M2 | trapped=true หรือ needs_evacuation=true | medium |
 | L1 | in_safe_place=true และผู้แจ้งบอกว่าไม่ต้องการความช่วยเหลือ | low |
 | P1 | ไม่เข้ากฎใด / ข้อมูลไม่พอ | รอประเมิน — ยังยืนยันหรือส่งต่อไม่ได้ |
 
-1.1.2 แก้การตรวจหลักฐาน: คำลังเล คำถาม หรือเงื่อนไข (ไม่รู้/น่าจะ/ไหม/ถ้า) ตัดเฉพาะวลีที่มีคำบ่งชี้นั้น ไม่ตัดทั้งข้อความ
-เช่น "แม่ไม่รู้สึกตัว" หรือ "ลูกหายใจไม่ออก ไม่รู้จะทำยังไง" เป็น C1 ส่วนคำปฏิเสธ/การแก้ข้อมูลยังตรวจทั้งข้อความเหมือนเดิม
+1.2.0 (อนุมัติ 5 ธ.ค. 2569) ไม่ประเมินต่ำกว่า 1.1.2 ในชุดค่าใดเลย (เทส truth table ครบทุกชุด)
+life_threat ตรวจคำปฏิเสธและการฟื้นแยกตามบุคคล อาการ และเวลา เช่น "ไม่มีคนจมน้ำ แต่แม่หมดสติ" เป็น C1
+คำตอบ "ไม่รู้" ไม่ลดระดับ หลักฐานใหม่ว่าความเสี่ยงหมดไปลดระดับได้ แต่ life_threat และ essential_medication_risk
+ต้องให้ผู้แจ้งยืนยันก่อน (event `priority_downgrade_requested` / `priority_downgrade_resolved`) ระหว่างรอระดับคงเดิม
+คำถามติดตามถามเรื่องทางหนี อันตรายใกล้ตัว และอันตรายบนทางอพยพ ไม่ถามความลึกของน้ำ
+1.1.2 แก้การตรวจหลักฐาน: คำลังเล คำถาม หรือเงื่อนไข ตัดเฉพาะวลีที่มีคำบ่งชี้นั้น ไม่ตัดทั้งข้อความ
 Confirmed version เดิมเก็บ `ruleset_version` เดิมไว้ ไม่ประเมินย้อนหลัง
 
 กลุ่มเปราะบาง อายุ ชื่อยา คำขอแพทย์ หรือระดับน้ำอย่างเดียวไม่ยกระดับอัตโนมัติ ไม่ถามระดับน้ำเพื่อจัด priority
