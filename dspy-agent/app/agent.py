@@ -312,6 +312,12 @@ class Agent1:
 
         if case and case.pending_people_confirmation and case.pending_question == "affected_people_confirmation":
             answer = re.sub(r"\s+", "", f.text)
+            if case.people_repeat and re.fullmatch(r"(?:อีก(?:หนึ่ง|1)?คน|คนใหม่|คนละคน)(?:ครับ|ค่ะ|คะ)?", answer):
+                self._resolve_people(case, True, reply)
+                return self._finish(user, case, reply)
+            if case.people_repeat and re.fullmatch(r"(?:คนเดิม|คนเดียวกัน|ซ้ำ|แจ้งซ้ำ)(?:ครับ|ค่ะ|คะ)?", answer):
+                self._resolve_people(case, False, reply)
+                return self._finish(user, case, reply)
             if re.fullmatch(r"(?:ใช่|ถูกต้อง|ถูก|ยืนยัน|ไม่มีเพิ่มเติม)(?:ครับ|ค่ะ|คะ)?", answer):
                 self._resolve_people(case, True, reply)
                 return self._finish(user, case, reply)
@@ -591,7 +597,23 @@ class Agent1:
             case.pending_people_confirmation = None
             case.pending_people_label = None
         proposal = proposed_people(f.text)
-        if (proposal is None and not case.incident.affected_people.has_anyone()
+        adding = is_people_addition(f.text)
+        added = (proposal if proposal and adding else
+                 {g: v for g in AFFECTED_GROUPS if (v := getattr(ex.affected_people, g)) is not None} if adding else None)
+        if added and added == case.last_people_added and reported_total(f.text) is None:
+            # The same "เพิ่มอีก N คน" again: ask whether it is the same person (owner bug 2026-12-05).
+            current = case.incident.affected_people
+            case.pending_people_confirmation = AffectedPeople(**{
+                g: (getattr(current, g) or 0) + added.get(g, 0) for g in AFFECTED_GROUPS
+                if getattr(current, g) is not None or g in added})
+            case.pending_people_label = f.text[:80]
+            case.people_repeat = True
+            proposal, ex.affected_people = None, AffectedPeople()
+        elif added:
+            case.last_people_added = added
+        if case.people_repeat:
+            pass
+        elif (proposal is None and not case.incident.affected_people.has_anyone()
                 and not ex.affected_people.has_anyone() and case.pending_people_confirmation is None):
             proposal = elderly_in_incident(f.text)
         if proposal:
@@ -1001,21 +1023,30 @@ class Agent1:
         people = case.pending_people_confirmation
         groups = [f"{'ผู้ใหญ่' if group == 'other' else AFFECTED_LABELS_TH[group]} {getattr(people, group)} คน"
                   for group in AFFECTED_GROUPS if getattr(people, group) is not None]
-        reply.add(self.t["confirm_people"].format(label=case.pending_people_label, groups=", ".join(groups)))
+        repeat = case.people_repeat
+        reply.add(self.t["people_repeat" if repeat else "confirm_people"].format(
+            label=case.pending_people_label, groups=", ".join(groups)))
         case.pending_question = "affected_people_confirmation"
         case.intake_status = IntakeStatus.COLLECTING
-        reply.quick_replies = [QuickReply(label=self.labels["yes"], data=f"people_confirm=yes:{case.case_id}:{case.draft_rev}"),
-                               QuickReply(label=self.labels["no"], data=f"people_confirm=no:{case.case_id}:{case.draft_rev}")]
+        yes, no = ("people_another", "people_same") if repeat else ("yes", "no")
+        reply.quick_replies = [QuickReply(label=self.labels[yes], data=f"people_confirm=yes:{case.case_id}:{case.draft_rev}"),
+                               QuickReply(label=self.labels[no], data=f"people_confirm=no:{case.case_id}:{case.draft_rev}")]
 
     def _resolve_people(self, case: Case, accepted: bool, reply: Reply) -> None:
         if accepted:
             case.incident.affected_people = case.pending_people_confirmation
             case.slots[SlotName.AFFECTED_PEOPLE].evidence = "user_confirmed"
+        repeat, case.people_repeat = case.people_repeat, False
         case.pending_people_confirmation = None
         case.pending_people_label = None
         case.pending_question = None
         self._data_changed(case)
-        if not accepted:
+        if repeat:
+            if not accepted:  # the same person: nothing to add
+                case.last_people_added = None
+            reply.add(self.t["people_confirmed"])
+            self._continue(case, reply)
+        elif not accepted:
             reply.add(self.t["ask"]["affected_people_unclear"])
             mark_asked(case, SlotName.AFFECTED_PEOPLE)
         else:

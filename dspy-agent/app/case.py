@@ -88,6 +88,8 @@ class Case(StrictModel):
     pending_contact_name: list[str] | None = None
     pending_people_confirmation: AffectedPeople | None = None
     pending_people_label: str | None = None
+    people_repeat: bool = False  # pending_people_confirmation asks "same person or another?"
+    last_people_added: dict[str, int] | None = None  # the last "เพิ่มอีก N คน" applied
     context_subject: str | None = None
     consultation_active: bool = False
     help_status: Literal["missing", "known", "unsure", "none"] = "missing"
