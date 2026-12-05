@@ -289,7 +289,7 @@ def reported_total(text: str) -> int | None:
         return int(standalone[1])
     if re.search(r"อยู่(?:บ้าน)?คนเดียว", text):
         return 1
-    matches = list(re.finditer(r"(?:มี|รวม|ทั้งหมด|เหลือ)\s*(?:คน(?:ติดอยู่|ติดค้าง|อยู่)?\s*)?(\d+)\s*คน", text))
+    matches = list(re.finditer(r"(?:มี|รวม+|ทั้งหมด|เหลือ)\s*(?:คน(?:ติดอยู่|ติดค้าง|อยู่)?\s*)?(\d+)\s*คน", text))
     return int(matches[0][1]) if len(matches) == 1 and int(matches[0][1]) > 0 else None
 
 

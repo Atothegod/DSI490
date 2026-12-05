@@ -615,9 +615,7 @@ class Agent1:
                 case.context_question = None
             if case.context_complete:
                 case.context_question = None
-        if (answering_help and help_status != "missing" and case.context_question
-                and re.fullmatch(r"(?:ตอนนี้\s*)?(?:คุณ)?(?:อยาก|ต้องการ)ให้ช่วย(?:เหลือ)?(?:เรื่อง|ในด้าน)?"
-                                 r"ใดบ้าง(?:คะ|ครับ)?[?？]?", case.context_question.strip())):
+        if self._asks_known_help(case, case.context_question):
             case.context_question = None
         if mentioned:
             case.context_subject = mentioned[1]
@@ -681,7 +679,17 @@ class Agent1:
             case.incident.affected_people = AffectedPeople()
             total = None  # Preserve an explicit breakdown that accounts for the whole total.
         if total is not None:
-            case.incident.affected_people = AffectedPeople(other=total)
+            proposed = case.pending_people_confirmation
+            counted = sum(getattr(proposed, g) or 0 for g in AFFECTED_GROUPS) if proposed is not None else 0
+            if proposed is not None and 0 < counted <= total:
+                # "รวม 2 คน" while confirming "ผู้สูงอายุ 1 คน" (owner, HTML chat 2026-12-06):
+                # keep the proposed people and count the rest as other people.
+                people = proposed.model_copy()
+                if total > counted:
+                    people.other = (people.other or 0) + total - counted
+                case.incident.affected_people = people
+            else:
+                case.incident.affected_people = AffectedPeople(other=total)
             case.pending_people_confirmation = None
             case.pending_people_label = None
         for group in AFFECTED_GROUPS:
@@ -913,7 +921,8 @@ class Agent1:
         state = case.slots[SlotName.PROBLEM]
         if self._detail_paused(case):
             return None  # paused: the user added nothing new after two asks
-        for question in (case.context_question, self.t["ask"]["problem"], *self.t["ask"]["problem_alt"]):
+        stored = None if self._asks_known_help(case, case.context_question) else case.context_question
+        for question in (stored, self.t["ask"]["problem"], *self.t["ask"]["problem_alt"]):
             if question and not self._asked_before(case, question) and not self._question_answered(case, question):
                 return question
         if state.asked_rev is not None and case.draft_rev > state.asked_rev:
@@ -921,6 +930,15 @@ class Agent1:
             pool = [self.t["ask"]["problem"], *self.t["ask"]["problem_alt"]]
             return pool[state.ask_count % len(pool)]
         return None
+
+    @staticmethod
+    def _asks_known_help(case: Case, question: str | None) -> bool:
+        """A model question about what help is wanted, once the help is known."""
+        return bool(case.help_status != "missing" and question and (
+            re.fullmatch(r"(?:ตอนนี้\s*)?(?:คุณ)?(?:อยาก|ต้องการ)ให้ช่วย(?:เหลือ)?(?:เรื่อง|ในด้าน)?"
+                         r"ใดบ้าง(?:คะ|ครับ)?[?？]?", question.strip())
+            # the same question in other words (owner, HTML chat 2026-12-06)
+            or re.search(r"(?:อยาก|ต้องการ)ให้.{0,25}(?:ช่วย|ประสาน).{0,25}(?:อะไร|ใด|ไหน)", question)))
 
     def _clarify_context(self, case: Case, text: str) -> None:
         """One extra model attempt, using remembered answers; never retry forever."""
@@ -940,7 +958,8 @@ class Agent1:
                 question = question[:boundary.start() + len(boundary[1])]
             if (question and filter_text(question).text == question and not FORBIDDEN.search(question)
                     and not ADVICE_WORDS.search(question) and not _CONTEXT_ADMIN.search(question)
-                    and not self._question_answered(case, question) and not self._asked_before(case, question)):
+                    and not self._question_answered(case, question) and not self._asked_before(case, question)
+                    and not self._asks_known_help(case, question)):
                 case.context_question = question
             else:
                 case.context_question = None
