@@ -1,6 +1,6 @@
 # Production Readiness Checklist: Agent 1 Flood Intake (2026-12-05)
 
-Branch: `deploy-readiness`. Nothing has been pushed or deployed. **The owner has not approved go-live.**
+Branch: `deploy-readiness`. Nothing has been pushed or deployed. **The owner has not approved go-live.** Phase 3 passed; see `verification-latest.md`.
 
 Legend:
 - ✅ done, with evidence
@@ -78,11 +78,9 @@ Legend:
 - [ ] An existing Postgres volume keeps the password it was created with (`agentpass` locally). Set `POSTGRES_PASSWORD` to that value, or rotate it with `ALTER USER`.
 - [ ] Decide on Gemini's data policy for messages sent abroad (audit #21).
 
-## Phase 3 verification (not run yet; needs the owner's go)
+## Phase 3 verification
 
-- [ ] `docker compose up` with the production config against a DB named `verification`, never the live volume.
-- [ ] `/health`, a signed webhook smoke test, a restart test, a mocked Gemini outage.
-- [ ] Write `reports/verification-latest.md` with the go-live sign-off.
+✅ Done on 2026-12-05: 30/30 checks pass. See `verification-latest.md`.
 
 ## Medium and Low still open (not blocking, from the Phase 1 audit)
 

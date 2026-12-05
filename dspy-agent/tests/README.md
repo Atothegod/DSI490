@@ -26,3 +26,5 @@ python dspy-agent/tests/live_checks.py
 KB ที่ใช้ในบทสนทนาจำลองเปิดเอกสารร่างได้เพื่อทดสอบ flow จึงไม่ใช่การรับรองความถูกต้องทางการแพทย์หรือการอนุมัติเอกสาร
 
 รายงานการทดสอบรอบล่าสุดอยู่ที่ [verification-latest.md](../../reports/verification-latest.md)
+
+Phase 3 (production compose, isolated, no real Gemini or LINE): `bash dspy-agent/tests/phase3/run_phase3.sh > reports/phase3-run.jsonl` (needs Docker; creates and removes its own `verification` database)

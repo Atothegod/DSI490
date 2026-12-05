@@ -1,0 +1,3 @@
+"kb_doc_id","category","title","text","source_org","url","status","reviewed_by","reviewed_at","example_questions","triggers","hotline","review_notes"
+"verify_1669","emergency","สายด่วน 1669 (ทดสอบ)","เจ็บป่วยฉุกเฉิน โทร 1669","fixture","https://example.test","approved","phase3-fixture","2026-12-05","","","1669","Test fixture for the Phase 3 run only; not real KB content."
+"verify_1784","emergency","สายด่วน 1784 (ทดสอบ)","แจ้งเหตุ โทร 1784","fixture","https://example.test","approved","phase3-fixture","2026-12-05","","","1784","Test fixture for the Phase 3 run only; not real KB content."
