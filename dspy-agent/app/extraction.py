@@ -213,6 +213,9 @@ def proposed_people(text: str) -> dict[str, int] | None:
 
 def reported_total(text: str) -> int | None:
     """An explicit total replaces the breakdown; ages and companions aren't totals."""
+    correction = re.split(r"ตอนนี้|จริง\s*ๆ|ขอแก้(?:ไข)?", text)
+    if len(correction) > 1:
+        text = correction[-1].strip()
     if re.search(r"มีคนอยู่ด้วย\s*\d+", text):
         return None
     standalone = re.fullmatch(r"\s*(\d+)\s*คน\s*(?:ครับ|ค่ะ|คะ)?", text)

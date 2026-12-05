@@ -82,6 +82,7 @@ class Case(StrictModel):
     priority_facts: RiskFacts = Field(default_factory=RiskFacts)
     risk_fact_evidence: dict[str, str] = Field(default_factory=dict)
     emergency_notified: bool = False
+    pending_contact_name: list[str] | None = None
     pending_people_confirmation: AffectedPeople | None = None
     pending_people_label: str | None = None
     context_subject: str | None = None

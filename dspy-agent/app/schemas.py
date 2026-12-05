@@ -12,7 +12,7 @@ from enum import Enum
 import re
 from typing import Literal
 
-from pydantic import BaseModel, ConfigDict, Field, StrictBool, field_validator, model_validator
+from pydantic import BaseModel, ConfigDict, Field, StrictBool, StrictInt, field_validator, model_validator
 
 SCHEMA_VERSION = "4.0"  # incident_priority: level + reason; Ruleset 1.1.1
 BANGKOK_TZ = timezone(timedelta(hours=7), name="Asia/Bangkok")
@@ -30,6 +30,8 @@ def requested_help_from_text(text: str, *, answering: bool = False) -> str:
     for match in _HELP_REQUEST.finditer(text):
         if not _HELP_NEGATION.search(text[max(0, match.start()-10):match.start()]):
             return "known"
+    if re.search(r"ไม่ต้องการ(?:ความช่วยเหลือ|อะไร)|ไม่ต้อง(?:ให้)?ช่วย|ไม่มีความต้องการ", text):
+        return "none"
     if answering and "ไม่" not in text and re.search(r"เรือ|น้ำดื่ม|อาหาร|ยา|อพยพ|รถ|หมอ|แพทย์|ติดต่อ|ส่งต่อ", text):
         return "known"
     return "missing"
@@ -54,7 +56,7 @@ class StrictModel(BaseModel):
 # 6.1 Incident Data
 # ---------------------------------------------------------------------------
 
-PositiveCount = int | None
+PositiveCount = StrictInt | None
 
 
 class AffectedPeople(StrictModel):
@@ -270,7 +272,7 @@ class Extraction(StrictModel):
     """ผลจาก Gemini ก่อนตรวจหลักฐาน ทุกค่าที่ไม่มี evidence ในข้อความจะถูกตัดทิ้ง"""
 
     risk_facts: RiskFacts = Field(default_factory=RiskFacts)
-    risk_fact_evidence: dict[str, str] = Field(default_factory=dict)
+    risk_fact_evidence: dict[str, str] = Field(default_factory=dict, description="ต้องส่งหลักฐานเป็นข้อความล่าสุดตรงตัวแยกทุก fact ที่ไม่ใช่ null เช่น {trapped: ออกไม่ได้}; ห้ามละ map นี้เมื่อมี facts")
     needs_answer: Literal["none", "requested", "unknown"] = "unknown"
 
     intents: list[MessageIntent] = Field(default_factory=list)

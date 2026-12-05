@@ -70,8 +70,12 @@ def parse_webhook(body: dict, *, salt: str) -> list[LineInput]:
     รับเฉพาะ event จากผู้ใช้แบบแชตส่วนตัว (source.type = user) และ mode = active
     ข้อความชนิดอื่น เช่น สติกเกอร์ รูปภาพ → kind = unsupported (ให้ตอบด้วย template)
     """
+    if not isinstance(body, dict) or not isinstance(body.get("events", []), list):
+        raise ValueError("Invalid webhook structure")
     out: list[LineInput] = []
     for ev in body.get("events", []):
+        if not isinstance(ev, dict) or not isinstance(ev.get("source", {}), dict):
+            raise ValueError("Invalid webhook event")
         src = ev.get("source", {})
         if src.get("type") != "user" or not src.get("userId") or ev.get("mode", "active") != "active":
             continue
@@ -183,7 +187,14 @@ def build_flex_message(output: TurnOutput) -> dict | None:
 
 def build_messages(output: TurnOutput, *, style: Literal["flex", "text"] = "flex") -> list[dict]:
     """Render LINE messages with revision-bound actions unchanged."""
-    card = build_flex_message(output) if style == "flex" else None
+    oversized = len(output.output_text) > TEXT_LIMIT * MAX_MESSAGES
+    if oversized:
+        # Never cut off an unseen summary while leaving its Confirm button.
+        output = output.model_copy(update={
+            "output_text": "ข้อความยาวเกินขอบเขตการแสดงผลของ LINE ค่ะ กรุณาแบ่งรายละเอียดให้สั้นลง แล้วตรวจสรุปอีกครั้งก่อนยืนยันนะคะ",
+            "quick_replies": [q for q in output.quick_replies if (q.data or "").startswith("edit=")],
+        })
+    card = build_flex_message(output) if style == "flex" and not oversized else None
     messages = [card] if card else [{"type": "text", "text": t} for t in _split_text(output.output_text)]
     if output.quick_replies and messages:
         items = []

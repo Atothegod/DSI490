@@ -17,7 +17,7 @@ import logging
 import os
 import secrets
 import threading
-from contextlib import asynccontextmanager
+from contextlib import asynccontextmanager, contextmanager
 from pathlib import Path
 
 import dspy
@@ -39,6 +39,30 @@ log = logging.getLogger("agent1")
 APP_DIR = Path(__file__).resolve().parent
 DEFAULT_MODEL = "gemini/gemini-3.1-flash-lite"
 LINE_API = "https://api.line.me/v2/bot/message"
+
+
+class EventLocks:
+    """Serialize duplicate webhook IDs through delivery, and release unused locks."""
+    def __init__(self):
+        self.guard = threading.Lock()
+        self.entries = {}
+
+    @contextmanager
+    def hold(self, key):
+        with self.guard:
+            entry = self.entries.setdefault(key, [threading.Lock(), 0])
+            entry[1] += 1
+        try:
+            with entry[0]:
+                yield
+        finally:
+            with self.guard:
+                entry[1] -= 1
+                if entry[1] == 0:
+                    del self.entries[key]
+
+
+line_event_locks = EventLocks()
 
 
 class LocationPayload(BaseModel):
@@ -290,36 +314,40 @@ async def line_webhook(request: Request, x_line_signature: str | None = Header(d
     except (ValueError, KeyError, TypeError):
         raise HTTPException(status_code=400, detail="Invalid webhook")
 
-    def handle():
+    def process_event(event):
         store, agent = app.state.store, app.state.agent
+        if not event.event_id or event.kind == "unfollow" or not event.reply_token:
+            return
+        with app.state.lock:
+            cached = store.receipt(event.event_id)
+            if cached and cached.get("delivered"):
+                return
+            store.set_line_id(event.user_id, event.line_user_id)
+            if cached:
+                output = TurnOutput.model_validate(cached["output"])
+            elif event.kind == "unsupported":
+                output = TurnOutput(output_text=agent.t["unsupported_message"])
+            else:
+                try:
+                    output = agent.handle(event.user_id, **event.agent_kwargs())
+                except Exception as exc:
+                    log.error("LINE processing failed: %s", type(exc).__name__)
+                    output = TurnOutput(output_text="เมื่อสักครู่ระบบตอบไม่สำเร็จค่ะ กรุณาลองส่งข้อความอีกครั้งนะคะ")
+                    # A fresh user message can retry; never log message content.
+            store.record_receipt(event.event_id, {"output": output.model_dump(mode="json"), "delivered": False})
+        try:
+            httpx.post(f"{LINE_API}/reply", headers={"Authorization": "Bearer " + token},
+                       json={"replyToken": event.reply_token, "messages": build_messages(
+                           output, style=os.getenv("LINE_MESSAGE_STYLE", "flex"))},
+                       timeout=10).raise_for_status()
+        except httpx.HTTPError:
+            raise HTTPException(status_code=502, detail="LINE reply failed")
+        store.record_receipt(event.event_id, {"output": output.model_dump(mode="json"), "delivered": True})
+
+    def handle():
         for event in events:
-            if not event.event_id or event.kind == "unfollow" or not event.reply_token:
-                continue
-            with app.state.lock:
-                cached = store.receipt(event.event_id)
-                if cached and cached.get("delivered"):
-                    continue
-                store.set_line_id(event.user_id, event.line_user_id)
-                if cached:
-                    output = TurnOutput.model_validate(cached["output"])
-                elif event.kind == "unsupported":
-                    output = TurnOutput(output_text=agent.t["unsupported_message"])
-                else:
-                    try:
-                        output = agent.handle(event.user_id, **event.agent_kwargs())
-                    except Exception as exc:
-                        log.error("LINE processing failed: %s", type(exc).__name__)
-                        output = TurnOutput(output_text="เมื่อสักครู่ระบบตอบไม่สำเร็จค่ะ กรุณาลองส่งข้อความอีกครั้งนะคะ")
-                        # A fresh user message can retry; never log message content.
-                store.record_receipt(event.event_id, {"output": output.model_dump(mode="json"), "delivered": False})
-            try:
-                httpx.post(f"{LINE_API}/reply", headers={"Authorization": "Bearer " + token},
-                           json={"replyToken": event.reply_token, "messages": build_messages(
-                               output, style=os.getenv("LINE_MESSAGE_STYLE", "flex"))},
-                           timeout=10).raise_for_status()
-            except httpx.HTTPError:
-                raise HTTPException(status_code=502, detail="LINE reply failed")
-            store.record_receipt(event.event_id, {"output": output.model_dump(mode="json"), "delivered": True})
+            with line_event_locks.hold(event.event_id):
+                process_event(event)
 
     await run_in_threadpool(handle)
     return {"ok": True}

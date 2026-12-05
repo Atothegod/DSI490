@@ -3,7 +3,7 @@ from __future__ import annotations
 
 import re
 
-from .schemas import CasePriority, Extraction, RiskFacts, now_bkk
+from .schemas import CasePriority, Extraction, RiskFacts, now_bkk, requested_help_from_text
 
 RULESET_VERSION = "1.1.1"
 INSUFFICIENT_REASON = "ข้อมูลไม่เพียงพอสำหรับการประเมิน"
@@ -26,11 +26,11 @@ _FALSE_REPORTS = {
     "life_threat": r"ไม่มี(?:ภาวะคุกคามชีวิต|อาการฉุกเฉิน|คนหมดสติ|คนจมน้ำ)|ไม่ได้(?:จมน้ำ|หมดสติ|บาดเจ็บสาหัส)",
     "trapped": r"ไม่ได้ติด|ไม่ติด|ไม่มีคนติด|ออก(?:มา|จากบ้าน)?ได้(?:แล้ว)?",
     "water_rising": r"น้ำ.{0,20}(?:ไม่(?:ได้)?(?:เพิ่ม|สูงขึ้น|ขึ้น)|คงที่|ลดลง)",
-    "unsafe_to_evacuate": r"อพยพได้อย่างปลอดภัย|ไม่มีอันตราย.{0,15}อพยพ",
+    "unsafe_to_evacuate": r"อพยพได้อย่างปลอดภัย|ไม่มีอันตราย.{0,15}อพยพ|น้ำ.{0,12}ยังไม่ถึงเอว",
     "cannot_self_evacuate": r"อพยพเองได้|เดินได้เอง|ช่วย(?:เหลือ)?ตัวเองได้",
     "in_safe_place": r"ยังไม่(?:อยู่ในจุด)?ปลอดภัย|ไม่ได้อยู่ในจุดปลอดภัย|ไม่อยู่ในจุดปลอดภัย|น้ำถึงตัว",
     "basic_needs_unmet": r"ไม่(?:ได้)?ขาด|มี.{0,30}(?:อาหาร|น้ำดื่ม|สิ่งจำเป็น).{0,20}(?:เพียงพอ|ครบ)|ไม่มีสิ่งจำเป็นที่ขาด",
-    "essential_medication_risk": r"ขาดยา.{0,20}ไม่(?:มี)?อันตราย|ไม่มียาที่ขาดไม่ได้|ไม่(?:ได้)?มีความเสี่ยงร้ายแรง",
+    "essential_medication_risk": r"ไม่ใช่ยาที่ขาดไม่ได้|ขาดยา.{0,20}ไม่(?:มี)?อันตราย|ไม่มียาที่ขาดไม่ได้|ไม่(?:ได้)?มีความเสี่ยงร้ายแรง",
 }
 
 
@@ -44,9 +44,29 @@ def grounded_risk_update(ex: Extraction, text: str, question: str | None = None)
     for name in [*RiskFacts.model_fields, "needs_answer"]:
         value = ex.needs_answer if name == "needs_answer" else getattr(ex.risk_facts, name)
         quote = ex.risk_fact_evidence.get(name, "").strip()
+        if (name in RiskFacts.model_fields and value is not None and not quote and len(text) <= 600
+                and (re.search(_ANCHORS[name], text) or (value is False and re.search(_FALSE_REPORTS[name], text))
+                     or (question and re.search(_ANCHORS[name], question)
+                         and re.fullmatch(r"(?:ใช่|มี|ไม่มี|ไม่|เปล่า)(?:ครับ|ค่ะ|คะ)?", text)))):
+            # Some model/provider versions omit the evidence map. Recover an
+            # exact quote only for a model-proposed fact and run the same lexical,
+            # negation and uncertainty checks below. Never infer unknown facts.
+            quote = text
+        if (name == "needs_answer" and value == "none" and not quote and question
+                and re.search(r"ต้องการ|ความช่วยเหลือ", question)
+                and re.fullmatch(r"(?:ไม่มี|ไม่ต้องการ|ไม่)(?:ครับ|ค่ะ|คะ)?", text)):
+            quote = text
+        if name == "needs_answer" and not quote and requested_help_from_text(text) == "none":
+            # Need status already exists in the intake contract. Ground the
+            # explicit denial once rather than requiring the LLM to duplicate it.
+            denial = re.search(r"ไม่ต้องการ(?:ความช่วยเหลือ(?:เพิ่มเติม)?|อะไร(?:เพิ่มเติม)?)|ไม่ต้อง(?:ให้)?ช่วย|ไม่มีความต้องการ(?:เร่งด่วน)?", text)
+            if denial:
+                value, quote = "none", denial[0]
         if value is None or value == "unknown" or not quote or quote not in text:
             continue
         if _UNCERTAIN.search(quote) or re.search(r"ไหม|หรือเปล่า|หรือไม่|[?？]", quote):
+            continue
+        if name == "life_threat" and re.search(r"(?:บ้าน|รถ|ถนน|สิ่งของ|ทรัพย์สิน)จมน้ำ", quote) and not re.search(r"คนจมน้ำ|พ่อจมน้ำ|แม่จมน้ำ|ลูกจมน้ำ|เด็กจมน้ำ|ผมจมน้ำ", quote):
             continue
         if name != "essential_medication_risk" and re.search(r"ถ้า|หาก", quote):
             continue

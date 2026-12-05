@@ -242,6 +242,20 @@ class Agent1:
         if case is not None and not is_medical_or_distress(f.text) and self._direct_answer(case, f, text, reply):
             return self._finish(user, case, reply)
 
+        # A volunteered name outside the name question must not become incident
+        # text or be sent to the LLM. Confirm ambiguous two-word names locally.
+        parts = self._name_parts(text)
+        if (case and parts and len(parts) == 2 and case.incident.problem and not case.consultation_active
+                and not case.personal.first_name and case.pending_question not in {"requested_help", "reuse_contact"}):
+            case.pending_contact_name = parts
+            case.pending_question = "contact_name_confirmation"
+            case.touch(changed=True)
+            ref = f"{case.case_id}:{case.draft_rev}"
+            reply.add("ข้อความนี้คือชื่อ–นามสกุลผู้แจ้งใช่ไหมคะ? หากใช่ จะเก็บไว้เป็นข้อมูลติดต่อค่ะ")
+            reply.quick_replies = [QuickReply(label=self.labels["yes"], data=f"contact_name=yes:{ref}"),
+                                   QuickReply(label=self.labels["no"], data=f"contact_name=no:{ref}")]
+            return self._finish(user, case, reply)
+
         if explicit_count_list(f.text) is not None or proposed_people(f.text) is not None:
             ex = ground(Extraction(intents=[MessageIntent.INCIDENT]), f.text)
         else:
@@ -474,6 +488,15 @@ class Agent1:
         case.priority_facts, case.risk_fact_evidence = merge_facts(
             case.priority_facts, case.risk_fact_evidence, ex, f.text, risk_question)
         self._refresh_priority(case)
+        # Non-medical flood intake already has sufficient meaning when the
+        # incident, current situation and requested help are evidenced. Counts,
+        # coordinates and time-of-onset are not prerequisites for problem context.
+        account = case.problem_text or ""
+        if (ex.problem and case.help_status != "missing" and case.priority.rule_id != "P1"
+                and re.search(r"น้ำท่วม|น้ำเข้า|ติดอยู่", account)
+                and not re.search(r"ปรึกษา|ไข้|ป่วย|เจ็บ|แผล|ล้ม|บวม|เลือด|หมดสติ|หายใจ|งูกัด", account)):
+            case.context_complete = True
+            case.context_question = None
         if risk_turn:
             case.context_complete = previous_complete
 
@@ -534,7 +557,8 @@ class Agent1:
         # accumulated problem: it may contain unrelated previous topics.
         count_only = proposed_people(f.text) is not None or explicit_count_list(f.text) is not None
         consulting = case is not None and case.consultation_active and not count_only
-        query = ex.question or (case.problem_text if consulting or (case and self._is_critical(case)) else None) or f.text
+        referring_back = bool(re.fullmatch(r"(?:ทำไงดี|ทำยังไงดี|ต้องทำยังไง|ควรทำไง|แล้วต้องทำไง)(?:ครับ|ค่ะ|คะ)?[?？]?", f.text.strip()))
+        query = (case.problem_text if consulting and referring_back else None) or ex.question or (case.problem_text if consulting or (case and self._is_critical(case)) else None) or f.text
         # Two candidates: the generator picks the one matching the latest question and the
         # validator drops any sentence whose content is not in the cited document.
         docs = [h.doc for h in self.kb.search(query, limit=2)] if MessageIntent.QUESTION in ex.intents or consulting or (case is not None and self._is_critical(case)) else []
@@ -852,6 +876,20 @@ class Agent1:
         reply = Reply()
         key, _, value = data.partition("=")
         case = self._current_case(user)
+        if key == "contact_name":
+            parts = value.split(":")
+            if (len(parts) != 3 or not case or parts[0] not in {"yes", "no"} or parts[1] != case.case_id
+                    or parts[2] != str(case.draft_rev) or case.pending_question != "contact_name_confirmation"
+                    or case.pending_contact_name is None):
+                reply.add(self.t["stale_button"])
+                return self._finish(user, case, reply)
+            if parts[0] == "yes":
+                case.personal.first_name, case.personal.last_name = case.pending_contact_name
+            case.pending_contact_name = None
+            case.pending_question = None
+            self._data_changed(case)
+            self._continue(case, reply)
+            return self._finish(user, case, reply)
         if key == "request_help":
             parts=value.split(":")
             texts={"food":"ต้องการอาหารและน้ำดื่ม", "boat":"ต้องการเรือช่วยอพยพ", "consult":"อยากปรึกษา", "unsure":"ยังไม่แน่ใจว่าต้องการอะไร"}
