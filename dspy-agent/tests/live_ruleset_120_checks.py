@@ -167,6 +167,7 @@ def run(index, case):
             "level_ok": diff == 0, "rule_ok": actual == expected,
             "false_positive": diff > 0, "false_negative": diff < 0,
             "fact_misses": fact_misses, "llm_facts": {k: v for k, v in raw_f.items() if v is not None},
+            "llm_evidence": dict(raw.risk_fact_evidence), "llm_needs_answer": raw.needs_answer,
             "grounded_facts": effective, "removed_by_grounding": removed,
             "evidence": {k: grounded.risk_fact_evidence.get(k) for k in effective},
             "pass": actual == expected and not fact_misses, "elapsed": round(time.monotonic() - t, 2), **detail()}

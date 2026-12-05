@@ -4,8 +4,11 @@ configuration (never from the LLM)."""
 import json
 import threading
 
+import dspy
 import httpx
 import pytest
+from dspy.utils import DummyLM
+from dspy.utils.exceptions import LMProviderError, LMTransportError
 from fastapi.testclient import TestClient
 
 from app.agent import Agent1
@@ -31,7 +34,8 @@ def agent_with(tmp_path, rows, extractor):
                   extractor=extractor, generator=ResponseGenerator(use_llm=False))
 
 
-@pytest.mark.parametrize("exc", [GeminiDown("503"), TimeoutError("timed out"), RuntimeError("api error")])
+@pytest.mark.parametrize("exc", [GeminiDown("503"), TimeoutError("timed out"), RuntimeError("api error"),
+                                 LMTransportError("connection reset"), LMProviderError("503 unavailable")])
 def test_gemini_failure_still_gives_approved_emergency_numbers(tmp_path, exc):
     agent = agent_with(tmp_path, APPROVED, failing_extractor(exc))
     agent.handle("u1", postback="consent=yes")
@@ -98,3 +102,24 @@ def test_webhook_unexpected_error_replies_with_emergency_channels(tmp_path, monk
     r = TestClient(app).post("/line/webhook", content=body, headers={"x-line-signature": sig})
     assert r.status_code == 200
     assert "1669" in json.dumps(sent, ensure_ascii=False)
+
+
+class TransportDownLM(DummyLM):
+    """A real DSPy LM whose every request fails at the transport layer."""
+
+    def __init__(self):
+        super().__init__([{}])
+        self.num_retries = 0  # production uses num_retries=0 (main.configure_dspy)
+
+    def _format_answer_fields(self, _fields):
+        raise LMTransportError("connection reset by peer")
+
+
+def test_real_extractor_transport_error_gives_emergency_numbers(tmp_path):
+    from app.extraction import Extractor
+    agent = agent_with(tmp_path, APPROVED, Extractor())
+    agent.handle("u5", postback="consent=yes")
+    with dspy.context(lm=TransportDownLM()):
+        out = agent.handle("u5", text="น้ำท่วมถึงหลังคา มีคนหมดสติ")
+    assert "1669" in out.output_text and "1784" in out.output_text
+    assert set(out.kb_doc_ids) == {"e1669", "e1784"}

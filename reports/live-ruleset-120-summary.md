@@ -12,18 +12,22 @@ The messages are synthetic. The model was `gemini/gemini-3.1-flash-lite`.
 - Script: `dspy-agent/tests/live_ruleset_120_checks.py`. It has a hard call cap and a cost cap.
 - Cost basis: USD 0.25 per 1M input tokens and USD 1.50 per 1M output tokens, Google's standard tier. Tokens used were 197,771 input and 24,055 output.
 
-## Accuracy
+## Accuracy (scored under Ruleset 1.2.0, the ruleset that was live during the run)
 
-25 cases produced a result. Case 1 got `LMTransportError` from Gemini on round 1, so it has no result.
+Each measure has its own base:
 
-| Measure | Result |
-|---|---|
-| Level accuracy (C/H/M/L, with P1 counted as medium) | **24/25** (96%) |
-| Rule ID accuracy | **23/25** (92%) |
-| False negative (actual level lower than expected) | **0** |
-| False positive (actual level higher than expected) | **1**: case 17 |
-| Facts that had to be True and were not | 0 |
-| Facts that had to stay unset but were set True | 0 |
+| Measure | Definition | Result |
+|---|---|---|
+| **Extraction success rate** | The message got a valid extraction | **25/26 (96.2%)**. Case 1 failed with `LMTransportError`; the deterministic emergency fallback covers this case. |
+| First-attempt parse rate | The default XML format parsed on the first call (round 2 only, which has the per-call log) | 1/10. The other 9 needed the JSON re-send; see `gemini-double-call-study.md`. |
+| **Level accuracy** | C/H/M/L matches the expected level (P1 counts as medium) | **24/25 (96.0%)** |
+| **Rule ID accuracy** | The exact rule matches | **23/25 (92.0%)** |
+| **Unnecessary reassessment** | Expected a decided rule but got P1, so the bot asks again | **1/25 (4.0%)**: case 17 |
+| False negative | The level is lower than expected | **0** |
+| False positive | The level is higher than expected | **1**: case 17 (L1 → P1) |
+| Required facts missing, or forbidden facts set | Fact-level check | 0 / 0 |
+
+Ruleset 1.2.1 makes "ปลอดภัยดี" count as safe. The offline test `test_live_false_positive_case_is_now_l1` turns case 17 into L1. That test uses the quote "อยู่ชั้นสองปลอดภัยดี"; the live run did not store the quote Gemini actually gave. The next approved live check should confirm it.
 
 ### Mismatches
 
