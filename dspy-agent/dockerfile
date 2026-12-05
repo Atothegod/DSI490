@@ -11,6 +11,8 @@ COPY requirements.lock .
 RUN pip install --no-cache-dir --require-hashes -r requirements.lock
 
 COPY app ./app
+# Root owns the code; the app user can read it but not change it.
+RUN chmod -R a+rX,go-w /app
 
 RUN useradd --create-home --uid 10001 agent
 USER agent
