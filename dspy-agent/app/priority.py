@@ -5,7 +5,7 @@ import re
 
 from .schemas import CasePriority, Extraction, RiskFacts, now_bkk, requested_help_from_text
 
-RULESET_VERSION = "1.2.0"  # 1.2.0: C2, C3, H6-H8, widened H3/H5/M2; 1.1.2: clause-scoped hedges
+RULESET_VERSION = "1.2.1"  # 1.2.1: "ปลอดภัยดี" grounds in_safe_place; 1.2.0: C2, C3, H6-H8, widened H3/H5/M2; 1.1.2: clause-scoped hedges
 INSUFFICIENT_REASON = "ข้อมูลไม่เพียงพอสำหรับการประเมิน"
 
 # Evidence must report the fact itself; age, family roles and drug names alone
@@ -16,7 +16,7 @@ _ANCHORS = {
     "water_rising": r"น้ำ.{0,20}(?:เพิ่ม|ขึ้น|สูงขึ้น)|ระดับน้ำ.{0,15}(?:เพิ่ม|ขึ้น)",
     "unsafe_to_evacuate": r"น้ำ.{0,15}(?:เอว|อก|คอ|เหนือหัว|เชี่ยว|ไหลแรง)|กระแสน้ำแรง|อันตราย.{0,15}อพยพ|อพยพ.{0,15}(?:อันตราย|ไม่ปลอดภัย)|ไฟ(?:ฟ้า)?รั่ว|สายไฟ.{0,15}(?:ขาด|ตก|แช่|จม|ลงน้ำ)|(?:บ้าน|ตึก|อาคาร|สะพาน|ถนน|กำแพง).{0,10}(?:พัง|ถล่ม|ทรุด|ขาด)",
     "cannot_self_evacuate": r"ติดเตียง|เดินไม่ได้|เดินไม่ไหว|อพยพ(?:เอง)?ไม่ได้|เคลื่อนย้าย(?:เอง)?ไม่ได้|ช่วย(?:เหลือ)?ตัวเองไม่ได้",
-    "in_safe_place": r"ทุกคน.{0,40}(?:ปลอดภัย|น้ำไม่ถึง)|ทั้งหมด.{0,40}(?:ปลอดภัย|น้ำไม่ถึง)|ยังไม่(?:อยู่ในจุด)?ปลอดภัย|ไม่ได้อยู่ในจุดปลอดภัย|ไม่อยู่ในจุดปลอดภัย|น้ำถึงตัว|(?:บ้าน|ตรงนี้|ที่นี่|ที่พัก|จุดนี้|ที่อยู่).{0,10}ไม่ปลอดภัย",
+    "in_safe_place": r"ทุกคน.{0,40}(?:ปลอดภัย|น้ำไม่ถึง)|ทั้งหมด.{0,40}(?:ปลอดภัย|น้ำไม่ถึง)|ยังไม่(?:อยู่ในจุด)?ปลอดภัย|ไม่ได้อยู่ในจุดปลอดภัย|ไม่อยู่ในจุดปลอดภัย|น้ำถึงตัว|(?:บ้าน|ตรงนี้|ที่นี่|ที่พัก|จุดนี้|ที่อยู่).{0,10}ไม่ปลอดภัย|(?<!ไม่)(?<!ค่อย)(?<!ได้)ปลอดภัยดี",
     "basic_needs_unmet": r"ขาด|หมด|ไม่มี|ไม่พอ|ไม่เหลือ|ยังไม่ได้|ต้องการ|ขอ",
     "essential_medication_risk": r"(?:ยา|อุปกรณ์|เครื่อง|ออกซิเจน).{0,60}(?:ขาดไม่ได้|อันตรายร้ายแรง|จำเป็นต่อชีวิต|เสียชีวิต)|(?:ขาดไม่ได้|อันตรายร้ายแรง|จำเป็นต่อชีวิต).{0,40}(?:ยา|อุปกรณ์|เครื่อง|ออกซิเจน)",
     # 1.2.0 facts. Vulnerable groups alone never satisfy these anchors.
@@ -58,6 +58,7 @@ _ASKED = (
     ("imminent_danger", r"อันตรายที่อาจถึงชีวิต", r"ใช่|มี", r"ไม่มี|ไม่|เปล่า"),
     ("unsafe_to_evacuate", r"ทางออก.{0,30}อันตราย", r"ใช่|มี", r"ไม่มี|ไม่|เปล่า"),
 )
+_SAFE_NEGATED = re.compile(r"ไม่\S{0,6}ปลอดภัย")
 MEDICAL_FACTS = ("life_threat", "essential_medication_risk")
 
 # life_threat: negations and recoveries cancel only the same person + symptom,
@@ -214,6 +215,8 @@ def grounded_risk_update(ex: Extraction, text: str, question: str | None = None)
                 continue
             if value is True and false_report:
                 continue
+            if name == "in_safe_place" and value is True and _SAFE_NEGATED.search(quote):
+                continue  # "ยังไม่ปลอดภัยดี", "ทุกคนไม่ค่อยปลอดภัย"
             if name == "basic_needs_unmet" and not _BASIC_ITEMS.search(quote) and not short_negative and not short_positive:
                 continue
             if value is False and not false_report and not short_negative:

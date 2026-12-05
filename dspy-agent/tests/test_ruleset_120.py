@@ -73,7 +73,7 @@ LEVEL = {'C1': 'critical', 'C2': 'critical', 'C3': 'critical', 'H1': 'high', 'H2
 
 
 def test_version_and_field_set():
-    assert RULESET_VERSION == '1.2.0'
+    assert RULESET_VERSION.startswith('1.2.')  # 1.2.1 changed grounding only (ปลอดภัยดี)
     assert tuple(RiskFacts.model_fields) == OLD_FACTS + NEW_FACTS
 
 
@@ -108,7 +108,7 @@ def test_rule_table(facts, rule):
             p.pipeline_payload()
     else:
         assert p.pipeline_payload() == {'level': LEVEL[rule], 'reason': p.reason}
-        assert p.ruleset_version == '1.2.0'
+        assert p.ruleset_version == RULESET_VERSION
 
 
 def test_l1_still_requires_safe_place_and_explicit_no_need():
