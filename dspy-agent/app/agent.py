@@ -1197,7 +1197,7 @@ class Agent1:
     def _location(self, user, loc: Location) -> TurnOutput:
         reply = Reply()
         case = self._current_case(user) or self._open_case(user)
-        self.store.add_raw(user["user_ref"], case.case_id, "in", "location", f"{loc.latitude},{loc.longitude}")
+        pin_id = self.store.add_raw(user["user_ref"], case.case_id, "in", "location", f"{loc.latitude},{loc.longitude}")
         case.last_user_at = now_bkk()
         if case.personal.location is None:
             case.personal.location = loc
@@ -1210,8 +1210,9 @@ class Agent1:
             case.pending_location = loc
             case.pending_question = "location_choice"
             reply.add(self.t["location_choice"])
-            reply.quick_replies = [QuickReply(label=self.labels["relocate"], data="location_choice=relocate"),
-                                   QuickReply(label=self.labels["new_case"], data="location_choice=new")]
+            # Each button names its own pin, so a button under an older pin uses that pin.
+            reply.quick_replies = [QuickReply(label=self.labels["relocate"], data=f"location_choice=relocate:{pin_id}"),
+                                   QuickReply(label=self.labels["new_case"], data=f"location_choice=new:{pin_id}")]
             return self._finish(user, case, reply)
         self._continue(case, reply)
         return self._finish(user, case, reply)
@@ -1338,7 +1339,11 @@ class Agent1:
             self._resolve_downgrade(case, choice == "yes", reply)
             return self._finish(user, case, reply)
         if key == "location_choice" and case is not None and case.pending_location is not None:
-            loc = case.pending_location
+            value, _, pin_id = value.partition(":")
+            loc = self.store.raw_location(pin_id, user["user_ref"], case.case_id) if pin_id else case.pending_location
+            if loc is None:
+                reply.add(self.t["stale_button"])
+                return self._finish(user, case, reply)
             case.pending_location = None
             case.pending_question = None
             if value == "relocate":

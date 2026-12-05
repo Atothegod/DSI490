@@ -486,6 +486,18 @@ class Store(_Inbox, _Pending):
             row = self._exec(c, "SELECT content FROM case_raw_messages WHERE message_id=?", (message_id,)).fetchone()
         return row[0] if row else None
 
+    def raw_location(self, message_id: str, user_ref: str, case_id: str):
+        """The pin of one location message, only for its own user and case."""
+        from .schemas import Location
+        with self.transaction() as c:
+            row = self._exec(c, "SELECT content FROM case_raw_messages WHERE message_id=? AND user_ref=? "
+                                "AND case_id=? AND kind='location' AND direction='in'",
+                             (message_id, user_ref, case_id)).fetchone()
+        if not row:
+            return None
+        lat, _, lon = row[0].partition(",")
+        return Location(latitude=float(lat), longitude=float(lon))
+
     def attach_raw(self, message_id: str, case_id: str) -> None:
         with self.transaction() as c:
             self._exec(c, "UPDATE case_raw_messages SET case_id=? WHERE message_id=? AND case_id IS NULL", (case_id, message_id))
