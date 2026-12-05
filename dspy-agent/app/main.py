@@ -177,8 +177,13 @@ app = FastAPI(title="DSI490 Flood Agent 1 API", lifespan=lifespan)
 
 
 @app.get("/health")
-def health() -> dict[str, str]:
-    return {"status": "ok", "model": app.state.model}
+def health(response: Response) -> dict[str, str]:
+    # Checks the database for real; 503 lets Docker or a load balancer act on it.
+    db_ok = app.state.store.ping()
+    if not db_ok:
+        response.status_code = 503
+    return {"status": "ok" if db_ok else "degraded", "model": app.state.model,
+            "database": "ok" if db_ok else "unavailable"}
 
 
 def require_test_access(authorization: str | None = Header(default=None)):

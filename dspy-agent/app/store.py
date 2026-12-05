@@ -75,12 +75,9 @@ _CONTACTS = """SELECT k.case_id, k.version, k.first_name, k.last_name, k.phone_n
 class Store:
     def __init__(self, url: str = "sqlite:///:memory:"):
         self.lock = threading.RLock()
+        self.url = url
         self.postgres = url.startswith(("postgresql://", "postgres://"))
-        if self.postgres:
-            import psycopg
-            self.db = psycopg.connect(url)
-        else:
-            self.db = sqlite3.connect(url.removeprefix("sqlite:///"), check_same_thread=False)
+        self.db = self._connect()
         with self.transaction() as c:
             for sql in TABLES:
                 self._exec(c, sql)
@@ -103,9 +100,44 @@ class Store:
                 if column not in existing:
                     self._exec(c, f"ALTER TABLE {table} ADD COLUMN {column} {kind}")
 
+    def _connect(self):
+        if self.postgres:
+            import psycopg
+            return psycopg.connect(self.url, connect_timeout=5)
+        return sqlite3.connect(self.url.removeprefix("sqlite:///"), check_same_thread=False)
+
+    def _ensure_connection(self) -> None:
+        """PostgreSQL: check the connection before each transaction and reconnect a
+        dropped one, so a database restart costs at most the request in flight.
+        (An in-memory SQLite database cannot be reconnected without losing it.)"""
+        if not self.postgres:
+            return
+        import psycopg
+        if not self.db.closed and not self.db.broken:
+            try:
+                self.db.execute("SELECT 1")
+                self.db.commit()
+                return
+            except psycopg.Error:
+                pass
+        try:
+            self.db.close()
+        except psycopg.Error:
+            pass
+        self.db = self._connect()
+
+    def ping(self) -> bool:
+        try:
+            with self.transaction() as c:
+                self._exec(c, "SELECT 1").fetchone()
+            return True
+        except Exception:
+            return False
+
     @contextmanager
     def transaction(self):
         with self.lock:
+            self._ensure_connection()
             c = self.db.cursor()
             try:
                 yield c

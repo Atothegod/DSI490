@@ -96,7 +96,7 @@ curl -X POST http://localhost:8010/chat -H "Content-Type: application/json" \
 
 ## Endpoints
 
-- `GET /health`
+- `GET /health` ตรวจฐานข้อมูลจริงทุกครั้ง ได้ 200 `database: ok` หรือ 503 `database: unavailable`
 - `POST /chat`
 - `POST /line/webhook` ตรวจ signature และตอบผ่าน LINE Reply API
 - `POST /cases/{case_id}/close` เจ้าหน้าที่หลังบ้านปิดเคส ต้องใช้ admin bearer token
