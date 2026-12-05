@@ -46,6 +46,11 @@ DEFAULT_MODEL = "gemini/gemini-3.1-flash-lite"
 LINE_API = "https://api.line.me/v2/bot/message"
 
 
+def line_api() -> str:
+    """LINE_API_BASE points the bot at a local LINE mock for verification runs."""
+    return os.getenv("LINE_API_BASE", LINE_API).rstrip("/")
+
+
 class EventLocks:
     """Serialize duplicate webhook IDs through delivery, and release unused locks."""
     def __init__(self):
@@ -176,7 +181,7 @@ def configure_dspy() -> str:
 def push_line(line_user_id: str, output: TurnOutput) -> None:
     from .line_adapter import build_messages
     token = os.environ["LINE_CHANNEL_ACCESS_TOKEN"]
-    httpx.post(f"{LINE_API}/push", headers={"Authorization": "Bearer " + token},
+    httpx.post(f"{line_api()}/push", headers={"Authorization": "Bearer " + token},
                json={"to": line_user_id, "messages": build_messages(output, style=os.getenv("LINE_MESSAGE_STYLE", "flex"))},
                timeout=10).raise_for_status()
 
@@ -197,6 +202,8 @@ async def lifespan(app: FastAPI):
             raise RuntimeError("Missing production LINE settings: " + ", ".join(missing))
         if os.getenv("KB_ALLOW_UNREVIEWED") == "1":
             raise RuntimeError("KB_ALLOW_UNREVIEWED=1 is not allowed in production")
+    if os.getenv("LINE_API_BASE"):
+        log.warning("LINE_API_BASE is set: LINE messages go to %s, not to LINE", line_api())
     app.state.model = configure_dspy()
     database_url = os.getenv("DATABASE_URL", "sqlite:///agent1.sqlite3")
     app.state.store = Store(database_url)
@@ -438,7 +445,7 @@ def _send_line(event, output: TurnOutput) -> None:
     token = os.environ["LINE_CHANNEL_ACCESS_TOKEN"]
     messages = build_messages(output, style=os.getenv("LINE_MESSAGE_STYLE", "flex"))
     if event.reply_token:
-        response = httpx.post(f"{LINE_API}/reply", headers={"Authorization": "Bearer " + token},
+        response = httpx.post(f"{line_api()}/reply", headers={"Authorization": "Bearer " + token},
                               json={"replyToken": event.reply_token, "messages": messages}, timeout=10)
         if response.status_code != 400 or not event.line_user_id:
             response.raise_for_status()

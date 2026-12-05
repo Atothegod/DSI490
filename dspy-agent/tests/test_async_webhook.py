@@ -209,3 +209,20 @@ def test_reminders_take_the_user_lock(line):
         yield
     due = agent.due_reminders(hold=hold)
     assert held == ["u_r"] and [d[0] for d in due] == ["u_r"]
+
+
+def test_line_api_base_can_point_at_a_mock_for_verification(line, monkeypatch):
+    # Phase 3 runs the production image against a local LINE mock, never the real API.
+    client, _, _, _, _, _ = line
+    urls = []
+
+    def post(url, **kw):
+        urls.append(url)
+        return httpx.Response(200, request=httpx.Request("POST", url))
+    monkeypatch.setattr(httpx, "post", post)
+    monkeypatch.setenv("LINE_API_BASE", "http://line-mock:8080/v2/bot/message/")
+    deliver(client, event("mock1"))
+    assert urls == ["http://line-mock:8080/v2/bot/message/reply"]
+    monkeypatch.delenv("LINE_API_BASE")
+    deliver(client, event("mock2"))
+    assert urls[-1] == "https://api.line.me/v2/bot/message/reply"
