@@ -5,7 +5,7 @@ import re
 
 from .schemas import CasePriority, Extraction, RiskFacts, now_bkk, requested_help_from_text
 
-RULESET_VERSION = "1.2.4"  # 1.2.4: "เดินเองไม่ได้/ไม่ไหว" grounds cannot_self_evacuate (H2); 1.2.3: a current seizure report is life_threat in code (not "ชักจะ/ชักช้า/ชักชวน"); 1.2.2: H4 grounds "อันตรายถึงชีวิต"; 1.2.1: "ปลอดภัยดี" grounds in_safe_place; 1.2.0: C2, C3, H6-H8, widened H3/H5/M2; 1.1.2: clause-scoped hedges
+RULESET_VERSION = "1.2.5"  # 1.2.5: "ได้รับอาหารแล้ว", "ไม่เอาอาหารแล้ว", "เปลี่ยนจากขออาหาร" end basic_needs_unmet; 1.2.4: "เดินเองไม่ได้/ไม่ไหว" grounds cannot_self_evacuate (H2); 1.2.3: a current seizure report is life_threat in code (not "ชักจะ/ชักช้า/ชักชวน"); 1.2.2: H4 grounds "อันตรายถึงชีวิต"; 1.2.1: "ปลอดภัยดี" grounds in_safe_place; 1.2.0: C2, C3, H6-H8, widened H3/H5/M2; 1.1.2: clause-scoped hedges
 INSUFFICIENT_REASON = "ข้อมูลไม่เพียงพอสำหรับการประเมิน"
 
 # Evidence must report the fact itself; age, family roles and drug names alone
@@ -40,7 +40,10 @@ _FALSE_REPORTS = {
     "unsafe_to_evacuate": r"อพยพได้อย่างปลอดภัย|ไม่มีอันตราย.{0,15}อพยพ|น้ำ.{0,12}ยังไม่ถึงเอว",
     "cannot_self_evacuate": r"อพยพเองได้|เดิน(?:ได้เอง|เองได้)|ช่วย(?:เหลือ)?ตัวเองได้",
     "in_safe_place": r"ยังไม่(?:อยู่ในจุด)?ปลอดภัย|ไม่ได้อยู่ในจุดปลอดภัย|ไม่อยู่ในจุดปลอดภัย|น้ำถึงตัว|(?:บ้าน|ตรงนี้|ที่นี่|ที่พัก|จุดนี้|ที่อยู่).{0,10}ไม่ปลอดภัย",
-    "basic_needs_unmet": r"ไม่(?:ได้)?ขาด|มี.{0,30}(?:อาหาร|น้ำดื่ม|สิ่งจำเป็น).{0,20}(?:เพียงพอ|ครบ)|ไม่มีสิ่งจำเป็นที่ขาด",
+    "basic_needs_unmet": r"ไม่(?:ได้)?ขาด|มี.{0,30}(?:อาหาร|น้ำดื่ม|สิ่งจำเป็น).{0,20}(?:เพียงพอ|ครบ)|ไม่มีสิ่งจำเป็นที่ขาด"
+                         r"|(?<!ไม่)ได้(?:รับ)?(?:อาหาร|น้ำดื่ม|ถุงยังชีพ|ของ|ยา|นม|ผ้าอ้อม).{0,20}แล้ว"
+                         r"|(?:อาหาร|น้ำดื่ม|ถุงยังชีพ|ของ).{0,10}(?<!ไม่)(?:มา)?ถึงแล้ว|ไม่(?:ต้องการ|เอา|ขอ)(?:อาหาร|น้ำดื่ม|ถุงยังชีพ)"
+                         r"|เปลี่ยน(?:จาก)?(?:ขอ)?(?:อาหาร|น้ำดื่ม|ถุงยังชีพ)",
     "essential_medication_risk": r"ไม่(?:ได้|มี)?อันตราย(?:ถึง|ต่อ)ชีวิต|ไม่ถึง(?:ตาย|แก่ชีวิต)|ไม่ใช่ยาที่ขาดไม่ได้|ขาดยา.{0,20}ไม่(?:มี)?อันตราย|ไม่มียาที่ขาดไม่ได้|ไม่(?:ได้)?มีความเสี่ยงร้ายแรง|ได้ยา(?:แล้ว|ครบแล้ว)",
     "no_escape_route": r"(?<!ไม่)มีทาง(?:หนี|ออก)|(?<!ไม่)(?:หนี|ขึ้น(?:หลังคา|ที่สูง|ชั้น(?:สอง|บน)))ได้",
     "imminent_danger": r"น้ำ.{0,15}ยังไม่ถึง(?:คอ|ตัว|หลังคา)|(?:บ้าน|ตึก|อาคาร|หลังคา).{0,10}ไม่(?:ได้)?(?:พัง|ถล่ม|ทรุด)",
@@ -225,8 +228,10 @@ def grounded_risk_update(ex: Extraction, text: str, question: str | None = None)
             false_report = bool(re.search(_FALSE_REPORTS[name], quote))
             if not anchored and not short_negative and not short_positive and not (value is False and false_report):
                 continue
-            if value is True and false_report:
-                continue
+            if value is True and false_report and not (name == "basic_needs_unmet" and any(
+                    _clause_asserts(name, c) and _BASIC_ITEMS.search(c) and not re.search(_FALSE_REPORTS[name], c)
+                    for c in _anchor_clauses(name, quote))):
+                continue  # "ได้รับน้ำดื่มแล้ว แต่ยังขาดอาหาร" still reports a missing need
             if name == "in_safe_place" and value is True and _SAFE_NEGATED.search(quote):
                 continue  # "ยังไม่ปลอดภัยดี", "ทุกคนไม่ค่อยปลอดภัย"
             if name == "basic_needs_unmet" and not _BASIC_ITEMS.search(quote) and not short_negative and not short_positive:

@@ -33,4 +33,4 @@ def test_walking_unaided_is_not_cannot_self_evacuate():
 
 
 def test_version_bumped():
-    assert RULESET_VERSION == "1.2.4"
+    assert RULESET_VERSION >= "1.2.4"  # 1.2.5 (needs met) came later

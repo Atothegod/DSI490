@@ -264,7 +264,7 @@ class CasePriority(StrictModel):
     level: PriorityLevel = PriorityLevel.MEDIUM
     reason: str
     rule_id: str
-    ruleset_version: str = "1.2.4"
+    ruleset_version: str = "1.2.5"
     evaluated_at: datetime
 
     @model_validator(mode="before")
