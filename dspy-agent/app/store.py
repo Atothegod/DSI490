@@ -96,12 +96,54 @@ MIGRATIONS = (
     ("0001", "baseline tables and pipeline views v1-v4"),
     ("0002", "SELECT on the pipeline contract for the pipeline roles that exist"),
     ("0003", "pending_turns: messages received during a model outage, assessed later in order"),
+    ("0004", "push_outbox: LINE pushes that failed, retried later in order"),
 )
 # Holds references only (message_id); the text stays in case_raw_messages under the data policy.
 _PENDING_TURNS = """CREATE TABLE IF NOT EXISTS pending_turns (
     message_id TEXT PRIMARY KEY, user_ref TEXT NOT NULL, seq INTEGER NOT NULL, status TEXT NOT NULL,
     attempts INTEGER NOT NULL, next_at TEXT NOT NULL, created_at TEXT NOT NULL, updated_at TEXT NOT NULL,
     last_error TEXT)"""
+
+
+# A push that LINE did not accept. The row is deleted once sent; failed rows stay for review.
+_PUSH_OUTBOX = """CREATE TABLE IF NOT EXISTS push_outbox (
+    push_id TEXT PRIMARY KEY, user_ref TEXT NOT NULL, seq INTEGER NOT NULL, payload TEXT NOT NULL,
+    status TEXT NOT NULL, attempts INTEGER NOT NULL, next_at TEXT NOT NULL, created_at TEXT NOT NULL,
+    updated_at TEXT NOT NULL, last_error TEXT)"""
+
+
+class _Outbox:
+    """push_outbox operations, mixed into Store. Statuses: queued, failed."""
+
+    def outbox_add(self, user_ref: str, payload: str, *, attempts: int, next_at: str, error: str | None) -> None:
+        now = now_bkk().isoformat()
+        with self.transaction() as c:
+            seq = self._exec(c, "SELECT COALESCE(MAX(seq), 0) + 1 FROM push_outbox WHERE user_ref=?",
+                             (user_ref,)).fetchone()[0]
+            self._exec(c, "INSERT INTO push_outbox VALUES (?,?,?,?,?,?,?,?,?,?)",
+                       ("push_" + uuid4().hex[:16], user_ref, seq, payload, "queued", attempts, next_at, now, now, error))
+
+    def outbox_waiting(self, user_ref: str) -> bool:
+        with self.transaction() as c:
+            return self._exec(c, "SELECT 1 FROM push_outbox WHERE user_ref=? AND status='queued' LIMIT 1",
+                              (user_ref,)).fetchone() is not None
+
+    def outbox_due(self, now: str) -> list[tuple[str, str, str, int]]:
+        """Every user's oldest queued push, when its retry time has come."""
+        with self.transaction() as c:
+            return [tuple(r) for r in self._exec(
+                c, "SELECT p.push_id, p.user_ref, p.payload, p.attempts FROM push_outbox p "
+                   "WHERE p.status='queued' AND p.next_at<=? AND p.seq=(SELECT MIN(q.seq) FROM push_outbox q "
+                   "WHERE q.user_ref=p.user_ref AND q.status='queued') ORDER BY p.created_at", (now,)).fetchall()]
+
+    def outbox_sent(self, push_id: str) -> None:
+        with self.transaction() as c:
+            self._exec(c, "DELETE FROM push_outbox WHERE push_id=?", (push_id,))
+
+    def outbox_retry(self, push_id: str, *, status: str, attempts: int, next_at: str, error: str) -> None:
+        with self.transaction() as c:
+            self._exec(c, "UPDATE push_outbox SET status=?, attempts=?, next_at=?, last_error=?, updated_at=? "
+                          "WHERE push_id=?", (status, attempts, next_at, error, now_bkk().isoformat(), push_id))
 
 
 class _Pending:
@@ -193,7 +235,7 @@ class _Inbox:
 
 
 
-class Store(_Inbox, _Pending):
+class Store(_Inbox, _Pending, _Outbox):
     def __init__(self, url: str = "sqlite:///:memory:", *, pool_size: int | None = None,
                  pool_timeout: float | None = None, statement_timeout_ms: int | None = None,
                  application_name: str = "dsi490-agent1"):
@@ -224,6 +266,7 @@ class Store(_Inbox, _Pending):
                 self._migrate_0001(c)
                 self._migrate_0002(c)
                 self._exec(c, _PENDING_TURNS)  # 0003
+                self._exec(c, _PUSH_OUTBOX)  # 0004
                 for version, description in MIGRATIONS:
                     self._exec(c, "INSERT INTO schema_migrations VALUES (?,?,?) ON CONFLICT(version) DO NOTHING",
                                (version, description, now_bkk().isoformat()))

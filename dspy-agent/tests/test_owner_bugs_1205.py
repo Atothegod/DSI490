@@ -48,3 +48,104 @@ def test_a_pin_button_from_another_user_is_refused(tmp_path):
     out = a.handle("v", postback=data)
     assert out.output_text == a.t["stale_button"]
 
+
+# Bug 5: "ส่งข้อความ LINE ล้มเหลวแล้วไม่ลองใหม่ ... ทั้งสองงานถูกบันทึกว่าเสร็จแล้วแม้ส่งไม่สำเร็จ"
+from datetime import timedelta  # noqa: E402
+
+from app.schemas import now_bkk  # noqa: E402
+
+
+class Line:
+    """Stand-in for the LINE push API: fails until switched on."""
+    def __init__(self):
+        self.up, self.sent = False, []
+
+    def __call__(self, line_id, output):
+        if not self.up:
+            raise ConnectionError("LINE down")
+        self.sent.append((line_id, output.output_text))
+
+
+@pytest.fixture
+def line(monkeypatch):
+    from app import main
+    fake = Line()
+    monkeypatch.setenv("LINE_CHANNEL_ACCESS_TOKEN", "t")
+    monkeypatch.setattr(main, "push_line", fake)
+    return main, fake
+
+
+def stale_draft(a, store, user="u"):
+    c = case_at(a, store, "medium", FULL.model_copy(update={"phone_number": None}))
+    c.last_user_at = now_bkk() - timedelta(hours=1)
+    store.save_case(c)
+    return c
+
+
+def test_a_failed_reminder_push_is_kept_and_sent_later(tmp_path, line, monkeypatch):
+    main, fake = line
+    a, store = agent(tmp_path)
+    monkeypatch.setattr(store, "line_id", lambda user_ref: "U" + user_ref)
+    stale_draft(a, store)
+    main.send_reminders(a, store)
+    assert fake.sent == []
+    fake.up = True
+    main.retry_pushes(store, now=now_bkk() + timedelta(minutes=5))
+    assert [s[0] for s in fake.sent] == ["Uu"] and a.t["draft_reminder"] in fake.sent[0][1]
+    main.retry_pushes(store, now=now_bkk() + timedelta(minutes=60))
+    assert len(fake.sent) == 1  # once only
+
+
+def test_a_failed_replay_push_is_kept_and_sent_later(tmp_path, line, monkeypatch):
+    main, fake = line
+    up = {"model": False}
+    def gemini(text, *args):
+        if not up["model"]:
+            raise ConnectionError("Gemini down")
+        return Extraction(intents=["incident"], problem=text, problem_evidence=text)
+    a, store = agent(tmp_path, extractor=gemini)
+    monkeypatch.setattr(store, "line_id", lambda user_ref: "U" + user_ref)
+    a.handle("u", text="น้ำท่วมบ้าน")
+    up["model"] = True
+    main.drain_held(a, store, now=now_bkk() + timedelta(minutes=30))
+    assert fake.sent == []
+    fake.up = True
+    main.retry_pushes(store, now=now_bkk() + timedelta(minutes=35))
+    assert len(fake.sent) == 1 and a.t["replayed_prefix"] in fake.sent[0][1]
+
+
+def test_push_retries_are_limited(tmp_path, line, monkeypatch):
+    main, fake = line
+    a, store = agent(tmp_path)
+    monkeypatch.setattr(store, "line_id", lambda user_ref: "U" + user_ref)
+    stale_draft(a, store)
+    main.send_reminders(a, store)
+    for minutes in range(1, 300, 7):
+        main.retry_pushes(store, now=now_bkk() + timedelta(minutes=minutes))
+    fake.up = True
+    main.retry_pushes(store, now=now_bkk() + timedelta(minutes=600))
+    assert fake.sent == []  # gave up after the limit; logged as failed
+
+
+def test_one_failing_user_does_not_stop_the_others(tmp_path, monkeypatch):
+    from app import main
+    a, store = agent(tmp_path)
+    a.handle("v", postback="consent=yes")
+    monkeypatch.setenv("LINE_CHANNEL_ACCESS_TOKEN", "t")
+    monkeypatch.setattr(store, "line_id", lambda user_ref: "U" + user_ref)
+    sent = []
+    def push(line_id, output):
+        if line_id == "Uu":
+            raise ConnectionError("blocked")
+        sent.append(line_id)
+    monkeypatch.setattr(main, "push_line", push)
+    stale_draft(a, store)
+    user = store.user("v")
+    c = a._open_case(user)
+    store.save_user(user)
+    c.incident.problem = "น้ำท่วม"
+    c.last_user_at = now_bkk() - timedelta(hours=1)
+    a._data_changed(c)
+    store.save_case(c)
+    main.send_reminders(a, store)
+    assert sent == ["Uv"]

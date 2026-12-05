@@ -186,19 +186,58 @@ def push_line(line_user_id: str, output: TurnOutput) -> None:
                timeout=10).raise_for_status()
 
 
+MAX_PUSH_ATTEMPTS = 6
+PUSH_BACKOFF = (1, 2, 4, 8, 16)  # minutes before the 2nd, 3rd, ... attempt
+
+
+def _push_later(attempts: int, now) -> str:
+    return (now + timedelta(minutes=PUSH_BACKOFF[min(attempts, len(PUSH_BACKOFF)) - 1])).isoformat()
+
+
+def deliver(store: Store, user_ref: str, output: TurnOutput, now=None) -> None:
+    """Push one background message. A failure is kept in push_outbox and retried later;
+    a newer message waits behind an older one that has not gone out yet."""
+    line_user_id = store.line_id(user_ref)
+    if not (line_user_id and os.getenv("LINE_CHANNEL_ACCESS_TOKEN")):
+        return
+    now = now or now_bkk()
+    if store.outbox_waiting(user_ref):
+        store.outbox_add(user_ref, output.model_dump_json(), attempts=0, next_at=now.isoformat(), error=None)
+        return
+    try:
+        push_line(line_user_id, output)
+    except Exception as exc:
+        log.warning("LINE push failed, kept for retry: %s", type(exc).__name__)
+        store.outbox_add(user_ref, output.model_dump_json(), attempts=1, next_at=_push_later(1, now),
+                         error=type(exc).__name__)
+
+
+def retry_pushes(store: Store, now=None) -> None:
+    now = now or now_bkk()
+    for push_id, user_ref, payload, attempts in store.outbox_due(now.isoformat()):
+        line_user_id = store.line_id(user_ref)
+        try:
+            push_line(line_user_id, TurnOutput.model_validate_json(payload))
+        except Exception as exc:
+            attempts += 1
+            gave_up = attempts >= MAX_PUSH_ATTEMPTS
+            store.outbox_retry(push_id, status="failed" if gave_up else "queued", attempts=attempts,
+                               next_at=_push_later(attempts, now), error=type(exc).__name__)
+            if gave_up:
+                log.error("LINE push given up after %d attempts: %s", attempts, push_id)
+            continue
+        store.outbox_sent(push_id)
+
+
 def send_reminders(agent: Agent1, store: Store) -> None:
     for user_ref, case_id, text in agent.due_reminders(hold=user_locks.hold):
-        line_user_id = store.line_id(user_ref)
-        if line_user_id and os.getenv("LINE_CHANNEL_ACCESS_TOKEN"):
-            push_line(line_user_id, TurnOutput(output_text=text, case_id=case_id))
+        deliver(store, user_ref, TurnOutput(output_text=text, case_id=case_id))
 
 
 def drain_held(agent: Agent1, store: Store, now=None) -> None:
     """Messages held during a Gemini outage are assessed when due; answers go out by push."""
     for user_ref, output in agent.drain_due(now=now, hold=user_locks.hold):
-        line_user_id = store.line_id(user_ref)
-        if line_user_id and os.getenv("LINE_CHANNEL_ACCESS_TOKEN"):
-            push_line(line_user_id, output)
+        deliver(store, user_ref, output, now=now)
 
 
 @asynccontextmanager
@@ -243,6 +282,10 @@ async def lifespan(app: FastAPI):
                 recover_inbox()
             except Exception as exc:
                 log.error("inbox recovery failed: %s", type(exc).__name__)
+            try:
+                retry_pushes(app.state.store)
+            except Exception as exc:
+                log.error("push retry job failed: %s", type(exc).__name__)
             try:
                 drain_held(app.state.agent, app.state.store)
             except Exception as exc:
