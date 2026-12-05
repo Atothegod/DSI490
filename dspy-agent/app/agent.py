@@ -162,6 +162,11 @@ class Agent1:
             self._add_channels(reply, channels)
         else:
             reply.add(self.t["privacy_notice"])
+            # A first message may already be an emergency. Approved numbers need no consent:
+            # the message itself is not read here.
+            if channels := [d for n in ("1669", "1784") if (d := self.kb.hotline(n))]:
+                reply.add(self.t["privacy_notice_emergency"])
+                self._add_channels(reply, channels)
             reply.quick_replies = [QuickReply(label=self.labels["consent_yes"], data="consent=yes"),
                                    QuickReply(label=self.labels["consent_no"], data="consent=no")]
         return self._output(reply)
