@@ -20,8 +20,9 @@ When a case is critical, at consent decline, or during a Gemini outage, the bot 
 | category | emergency |
 | hotline | 1669 |
 | status | mock_unreviewed |
-| source_org | โรงพยาบาลกรุงเทพหัวหิน (เผยแพร่ข้อควรรู้ก่อนโทร 1669) |
-| url | https://www.bangkokhospital.com/th/huahin/content/calling-1669-bhn |
+| source_org | สถาบันการแพทย์ฉุกเฉินแห่งชาติ (สพฉ.) |
+| url | https://www.niems.go.th/ (was a Bangkok Hospital Hua Hin page) |
+| source checked | 2026-12-05 |
 
 **title:** การโทรแจ้งเหตุเจ็บป่วยฉุกเฉิน 1669 และข้อมูลที่ต้องเตรียม
 
@@ -41,7 +42,8 @@ When a case is critical, at consent decline, or during a Gemini outage, the bot 
 | hotline | 1784;1669 |
 | status | mock_unreviewed |
 | source_org | กรมป้องกันและบรรเทาสาธารณภัย (ปภ.) |
-| url | https://www.posttoday.com/politics/632537 |
+| url | https://www.disaster.go.th/contact/central (was a Post Today article) |
+| source checked | 2026-12-05 |
 
 **title:** การแจ้งเหตุน้ำท่วมและขอความช่วยเหลือผ่านสายด่วนนิรภัย 1784
 
@@ -53,7 +55,26 @@ When a case is critical, at consent decline, or during a Gemini outage, the bot 
 
 ปภ. ระบุช่องทาง 1784 ตลอด 24 ชั่วโมง แต่แหล่งที่อ่านไม่มีรายการข้อมูลที่ต้องแจ้งทางโทรศัพท์โดยละเอียด รายการ 1-5 เรียบเรียงจากขั้นตอนแจ้งผ่านไลน์ของ ปภ. (รายละเอียดเหตุ ภาพ ตำแหน่ง) และหลักการแจ้งเหตุของ สพฉ. ต้องให้ ปภ. ยืนยัน บอทต้องไม่รับรองว่าเจ้าหน้าที่จะไปถึงเมื่อใด URL เป็นสื่อที่รายงานคำแนะนำของหน่วยงาน (เปิดหน้าเว็บหน่วยงานโดยตรงไม่ได้ขณะค้นคว้า) ควรยืนยันกับต้นฉบับของหน่วยงานและแทน URL ก่อนใช้งานจริง
 
-## Claude's check for the approver (2026-12-05 web search)
+## Official source check (2026-12-05, as the owner asked)
+
+Both URLs now point to the agency's own website. The status stays `mock_unreviewed`.
+
+| Claim in the KB text | 1669 on niems.go.th | 1784 on disaster.go.th |
+|---|---|---|
+| The number belongs to the agency | **Yes.** Home page header: "เจ็บป่วยฉุกเฉิน โทร.1669" | **Yes.** Page heading "1784 : กรมป้องกันและบรรเทาสาธารณภัย"; [dpmreporter hotline page](https://dpmreporter.disaster.go.th/portal/contact-us/hotline) lists 1784 as สายด่วน |
+| 24 hours | Not stated on the page that loaded | **Yes.** "แจ้งเหตุได้ 24 ชม." |
+| Free | Not stated | Not stated (the KB text does not claim it) |
+| LINE ID | Not part of the 1669 text | @1784DDPM is **not** on these pages |
+| Steps to follow when calling | Not stated | Not stated |
+
+What could not be checked:
+
+- Six สพฉ. news and sub-site pages returned 404, and the non-www site timed out. Only the home page loaded.
+- So "24 hours", "free", and the 9 steps in the 1669 text, and the LINE ID and steps 1–5 in the 1784 text, still rest on secondary sources. The approver should confirm them with each agency, or remove them.
+
+These notes were also added to `review_notes` on both rows.
+
+## Claude's earlier check for the approver (2026-12-05 web search)
 
 Numbers and owning agencies:
 
@@ -64,7 +85,7 @@ Numbers and owning agencies:
 
 Concerns with the sources:
 
-- **Both sources are secondary.** 1669 cites a hospital page and 1784 cites a news site. Replace `url` with each agency's own page before approval.
+- ~~Both sources are secondary.~~ Replaced with the agencies' own websites (see above); some details are still only in secondary sources.
 - **Some steps are rewritten.** The 1669 doc rewrites part of the 9 steps (items 3, 5 and 6). The 1784 doc assembles steps 1–5 from LINE reporting guidance. The agency should confirm both.
 - **Water level appears only as advice.** Both texts tell the caller to tell the hotline the water level. The bot never asks this itself (owner's rule). Remove the line if it should not appear at all.
 
