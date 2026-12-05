@@ -1,6 +1,6 @@
 # Study: why one extraction makes two Gemini calls (offline, 2026-12-05)
 
-Status: the study is done and no API calls were made. **The production configuration is unchanged.** The opt-in setting `EXTRACTOR_ADAPTER=json` exists and defaults to `default`.
+Status: **resolved.** The owner approved a live check (26 calls, 0.045 USD). It passed, so `EXTRACTOR_ADAPTER=json` is now the default and `EXTRACTOR_ADAPTER=dspy` restores the old format. Results: `json-adapter-comparison.md`.
 
 ## Evidence (round 2 live check, per-call log in `reports/live-ruleset-120-results-round2.json`)
 

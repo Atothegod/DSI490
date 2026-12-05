@@ -1,6 +1,6 @@
-"""Item 4 (study, 2026-12-05): why one extraction makes two Gemini calls, and the
-opt-in EXTRACTOR_ADAPTER=json setting. Offline only; no real model is called.
-The production default is unchanged until a live check is approved."""
+"""Why one extraction made two Gemini calls, and the JSON adapter that fixes it
+(default since the approved 2026-12-05 live check: 1 call per message, level accuracy
+26/26, no false negatives). Offline only; no real model is called."""
 import json
 
 import dspy
@@ -51,13 +51,14 @@ def run(monkeypatch, setting, completions):
     return result, len(lm.history)
 
 
-def test_default_adapter_makes_two_calls_when_gemini_writes_null(monkeypatch):
-    result, calls = run(monkeypatch, None, [XML_GEMINI, JSON_GEMINI])
+def test_dspy_adapter_makes_two_calls_when_gemini_writes_null(monkeypatch):
+    result, calls = run(monkeypatch, "dspy", [XML_GEMINI, JSON_GEMINI])
     assert calls == 2 and result.risk_facts.life_threat is True
 
 
-def test_opt_in_json_adapter_makes_one_call(monkeypatch):
-    result, calls = run(monkeypatch, "json", [JSON_GEMINI])
+@pytest.mark.parametrize("setting", [None, "json"])
+def test_json_adapter_is_the_default_and_makes_one_call(monkeypatch, setting):
+    result, calls = run(monkeypatch, setting, [JSON_GEMINI])
     assert calls == 1 and result.risk_facts.life_threat is True and result.risk_facts.water_rising is None
 
 

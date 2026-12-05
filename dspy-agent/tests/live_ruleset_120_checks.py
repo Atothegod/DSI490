@@ -138,6 +138,9 @@ CASES = [
     ("unknown", "ถ้ามีคนหมดสติควรทำยังไง", "P1", [], ["life_threat"]),
     ("unknown", "น้ำท่วมบ้าน", "P1", [], []),
     ("unknown", "อาจจะมีคนติดอยู่ในบ้านข้างๆ ไม่แน่ใจ", "P1", [], ["trapped"]),
+    # Ruleset 1.2.2 (H4 "อันตรายถึงชีวิต"), added for the JSON-adapter comparison
+    ("h4_new", "ยาหมด ถ้าไม่ได้ยาจะอันตรายถึงชีวิต", "H4", ["essential_medication_risk"], []),
+    ("h4_new", "ยาใกล้หมด ขาดยาอันตรายถึงชีวิต ตอนนี้พ่อหายใจไม่ออก", "C1", ["life_threat"], []),
 ]
 RANK = {"C": 4, "H": 3, "M": 2, "P": 2, "L": 1}
 
@@ -158,6 +161,9 @@ def run(index, case):
     raw_f, g_f = raw.risk_facts.model_dump(), grounded.risk_facts.model_dump()
     removed = {k: v for k, v in raw_f.items() if v is not None and g_f.get(k) is None}
     effective = {k: v for k, v in g_f.items() if v is not None and grounded.risk_fact_evidence.get(k)}
+    # null/unknown must never become False: a False needs its own quote (grounding enforces a negation)
+    raw_false_unquoted = [k for k, v in raw_f.items() if v is False and not raw.risk_fact_evidence.get(k)]
+    grounded_false_unquoted = [k for k, v in effective.items() if v is False and not grounded.risk_fact_evidence.get(k)]
     fact_misses = [f"{k} not True" for k in must_true if effective.get(k) is not True]
     fact_misses += [f"{k} wrongly True" for k in must_not if effective.get(k) is True]
     actual = p.rule_id
@@ -168,6 +174,8 @@ def run(index, case):
             "false_positive": diff > 0, "false_negative": diff < 0,
             "fact_misses": fact_misses, "llm_facts": {k: v for k, v in raw_f.items() if v is not None},
             "llm_evidence": dict(raw.risk_fact_evidence), "llm_needs_answer": raw.needs_answer,
+            "llm_unknown_count": sum(v is None for v in raw_f.values()),
+            "raw_false_unquoted": raw_false_unquoted, "grounded_false_unquoted": grounded_false_unquoted,
             "grounded_facts": effective, "removed_by_grounding": removed,
             "evidence": {k: grounded.risk_fact_evidence.get(k) for k in effective},
             "pass": actual == expected and not fact_misses, "elapsed": round(time.monotonic() - t, 2), **detail()}
@@ -178,13 +186,15 @@ def spent():
 
 
 lo, _, hi = os.getenv("LIVE_INDICES", f"0-{len(CASES) - 1}").partition("-")
-selected = range(int(lo), int(hi or lo) + 1)
+skip = {int(i) for i in os.getenv("LIVE_SKIP", "").split(",") if i}
+selected = [i for i in range(int(lo), int(hi or lo) + 1) if i not in skip]
+CALLS_PER_CASE = int(os.getenv("LIVE_CALLS_PER_CASE", "2"))  # 1 with EXTRACTOR_ADAPTER=json
 results = []
 for i, case in enumerate(CASES):
     if i not in selected:
         continue
-    per_case = spent() / max(len(calls), 1) * 2 if calls else 0.004  # about two calls per case
-    if len(calls) > CAP - 2 or spent() + per_case > BUDGET:  # leave room for one adapter retry
+    per_case = (spent() / len(calls) if calls else 0.002) * CALLS_PER_CASE
+    if len(calls) + CALLS_PER_CASE > CAP or spent() + per_case > BUDGET:
         results.append({"index": i, "input": case[1], "skipped": "call or cost budget"})
         continue
     r = run(i, case)
@@ -208,6 +218,10 @@ summary = {
     "budget_usd": BUDGET, "calls_by_adapter": {a: sum(c["adapter"] == a for c in call_log)
                                                for a in {c["adapter"] for c in call_log}},
     "parse_failures": len(parse_failures),
+    "extractor_adapter": os.getenv("EXTRACTOR_ADAPTER", "default"),
+    "calls_per_message": round(len(calls) / max(sum("skipped" not in r for r in results), 1), 2),
+    "mean_seconds": round(sum(r["elapsed"] for r in results if "elapsed" in r) / max(sum("elapsed" in r for r in results), 1), 2),
+    "unknown_became_false": [r["index"] for r in results if r.get("grounded_false_unquoted")],
 }
 (ROOT / f"reports/live-ruleset-120-results{os.getenv('LIVE_TAG', '')}.json").write_text(
     json.dumps({"summary": summary, "results": results}, ensure_ascii=False, indent=2))

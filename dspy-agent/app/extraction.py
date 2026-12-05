@@ -118,12 +118,12 @@ class ExtractIncident(dspy.Signature):
 class Extractor:
     def __init__(self):
         self.predict = dspy.Predict(ExtractIncident)
-        # EXTRACTOR_ADAPTER=json asks for JSON directly. With DSPy's default XML format,
-        # Gemini writes unknown facts as "null", the parse fails and DSPy re-sends the
-        # whole request as JSON (two calls). Default stays unchanged until a live check.
-        choice = os.getenv("EXTRACTOR_ADAPTER", "default")
-        if choice not in {"default", "json"}:
-            raise ValueError("EXTRACTOR_ADAPTER must be 'default' or 'json'")
+        # JSON (default since the 2026-12-05 live check): one call per message. With DSPy's
+        # own XML format Gemini writes unknown facts as "null", the parse fails and DSPy
+        # re-sends the whole request as JSON (two calls). EXTRACTOR_ADAPTER=dspy restores that.
+        choice = os.getenv("EXTRACTOR_ADAPTER", "json")
+        if choice not in {"dspy", "json"}:
+            raise ValueError("EXTRACTOR_ADAPTER must be 'json' or 'dspy'")
         self.adapter = dspy.JSONAdapter() if choice == "json" else None
 
     def __call__(self, text: str, draft: IncidentData, pending_question: str | None, summary: str) -> Extraction:
