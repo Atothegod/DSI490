@@ -11,10 +11,10 @@
 {"check": "chat needs admin token", "pass": true, "status": 403}
 {"check": "runs as non-root", "pass": true, "uid": 10001}
 {"check": "webhook rejects a bad signature", "pass": true, "status": 403}
-{"check": "webhook ack under 2 s", "pass": true, "status": 200, "seconds": 0.005}
+{"check": "webhook ack under 2 s", "pass": true, "status": 200, "seconds": 0.006}
 {"check": "privacy notice with approved 1669/1784 before consent", "pass": true, "kind": "reply"}
 {"check": "consent reply", "pass": true}
-{"check": "Gemini outage: fast ack and deterministic fallback with 1669/1784", "pass": true, "ack_seconds": 0.005}
+{"check": "Gemini outage: fast ack and deterministic fallback with 1669/1784", "pass": true, "ack_seconds": 0.006}
 {"check": "duplicate delivery is not processed again", "pass": true, "new": 0}
 {"check": "outage logged as extractor unavailable (no message text in the log)", "pass": true, "info": "extractor unavailable: LMTransportError "}
 {"check": "inbox: every event done, payload cleared", "pass": true, "info": "3"}

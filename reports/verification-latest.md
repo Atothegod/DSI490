@@ -31,7 +31,7 @@ The override isolates the run from everything real:
 | Container becomes healthy (Docker HEALTHCHECK → `/health`) | ✅ |
 | Runs as non-root | ✅ uid 10001 |
 | 5432 not published on the host | ✅ `PortBindings={}` |
-| `schema_migrations` = 0001, 0002 | ✅ |
+| `schema_migrations` = 0001, 0002, 0003 | ✅ |
 
 ### Endpoints in production
 
@@ -77,13 +77,14 @@ The override isolates the run from everything real:
 
 | Suite | Result |
 |---|---|
-| `pgtest.sh` against the disposable `verification` Postgres | **422 passed**, 0 failed, 0 skipped |
+| `pgtest.sh` against the disposable `verification` Postgres | **445 passed**, 0 failed, 0 skipped (re-run after the one-process and outage-replay changes) |
 | `web_checks.cjs` | PASS |
 
 ## Not covered by this run
 
 - **Real Gemini answers.** The happy path was checked by the approved live runs earlier the same day: JSON adapter, 26 calls, level 24/24, no false negatives. See `json-adapter-comparison.md`.
 - **Real LINE delivery, Flex rendering on a phone, and the HTTPS endpoint.** These need the production channel.
+- **Replay after an outage end to end.** The run has no internet, so Gemini never comes back. Replay is covered by `test_outage_replay.py`.
 - **Load.** There was no concurrent-user load test. Per-user ordering and parallelism are covered by unit tests only.
 
 ## Go-live checklist
