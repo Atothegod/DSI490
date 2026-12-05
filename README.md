@@ -19,7 +19,9 @@ Pipeline ปัจจุบันอ่าน `pipeline_confirmed_cases_v4` ผ�
 ผลเป็น `incident_priority: {level, reason}` เท่านั้น ไม่ส่ง Risk Facts, source, rule_id, ruleset_version หรือเวลาประเมิน
 Audit ทุกการประเมินอยู่ใน `case_events`: `rule_id`, `ruleset_version`, `evaluated_at` พร้อม level และ reason
 `pipeline_case_contacts` แยกข้อมูลติดต่อ ส่วน views v2/v3 และ confirmed versions เก่ายังคงไว้โดยไม่เขียนทับ
-PostgreSQL role เดิมต้องเพิ่ม `GRANT SELECT ON pipeline_confirmed_cases_v4 TO pipeline_reader;` ก่อนเปลี่ยนตัวอ่าน Pipeline
+Schema ใช้ migration แบบมีหมายเลข (`schema_migrations` บันทึกว่าลงอะไรแล้ว) ทำใต้ advisory lock จึงเปิดหลาย process พร้อมกันได้ ทุก migration รันซ้ำได้และไม่แก้ view เดิม รูปแบบใหม่ต้องเพิ่มเป็น view ใหม่ (v5)
+แอปไม่สร้าง role เอง ให้ DBA รัน [`dspy-agent/migrations/pipeline_roles.sql`](dspy-agent/migrations/pipeline_roles.sql) ครั้งเดียว แล้วทุกครั้งที่ start แอปจะ GRANT SELECT ให้ role ที่มีอยู่:
+`pipeline_reader` อ่าน views v1–v4 และ `case_events` (ไม่มีชื่อหรือเบอร์) ส่วน `pipeline_contacts_reader` อ่านได้เฉพาะ `pipeline_case_contacts` เปลี่ยนชื่อได้ด้วย `PIPELINE_DB_ROLE` และ `PIPELINE_CONTACTS_ROLE`
 
 | Rule | เงื่อนไข | ระดับ |
 | --- | --- | --- |

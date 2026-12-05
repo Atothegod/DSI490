@@ -9,6 +9,7 @@ Pipeline อ่านผ่าน View pipeline_confirmed_cases (ไม่มี
 from __future__ import annotations
 
 import json
+import logging
 import os
 import sqlite3
 import threading
@@ -18,6 +19,8 @@ from uuid import uuid4
 
 from .case import Case
 from .schemas import SCHEMA_VERSION, CaseStatus, Location, PersonalData, SlotState, now_bkk
+
+log = logging.getLogger(__name__)
 
 TABLES = (
     """CREATE TABLE IF NOT EXISTS users (
@@ -76,6 +79,23 @@ _ADDED_COLUMNS = (
 )
 _CONTACTS = """SELECT k.case_id, k.version, k.first_name, k.last_name, k.phone_number FROM case_version_contacts k
     WHERE k.version = (SELECT MAX(k2.version) FROM case_version_contacts k2 WHERE k2.case_id = k.case_id)"""
+
+
+# The Pipeline data contract. These are read by the Pipeline and are never changed or
+# dropped; a new shape is added as a new view (v5) by a new migration.
+PIPELINE_OBJECTS = ("pipeline_confirmed_cases", "pipeline_confirmed_cases_v2", "pipeline_confirmed_cases_v3",
+                    "pipeline_confirmed_cases_v4", "pipeline_case_contacts", "case_events")
+# Who may read what: incident data and the contacts (names, phones) go to separate roles.
+PIPELINE_GRANTS = (
+    ("PIPELINE_DB_ROLE", "pipeline_reader", tuple(o for o in PIPELINE_OBJECTS if o != "pipeline_case_contacts")),
+    ("PIPELINE_CONTACTS_ROLE", "pipeline_contacts_reader", ("pipeline_case_contacts",)),
+)
+# Numbered migrations. Each is idempotent and runs on every start (so a role created
+# later still gets its grant); schema_migrations records when each was first applied.
+MIGRATIONS = (
+    ("0001", "baseline tables and pipeline views v1-v4"),
+    ("0002", "SELECT on the pipeline contract for the pipeline roles that exist"),
+)
 
 
 class _Inbox:
@@ -148,20 +168,47 @@ class Store(_Inbox):
             self.db = sqlite3.connect(url.removeprefix("sqlite:///"), check_same_thread=False)
         try:
             with self.transaction() as c:
-                for sql in TABLES:
-                    self._exec(c, sql)
-                self._add_missing_columns(c)
-                create = "CREATE OR REPLACE VIEW" if self.postgres else "CREATE VIEW IF NOT EXISTS"
-                self._exec(c, f"{create} pipeline_confirmed_cases AS {_LATEST}")
-                self._exec(c, f"{create} pipeline_case_contacts AS {_CONTACTS}")
-                self._exec(c, f"{create} pipeline_confirmed_cases_v2 AS {_LATEST_V2}")
-                self._exec(c, f"{create} pipeline_confirmed_cases_v3 AS {_LATEST_V3}")
-                if not self.postgres:
-                    self._exec(c, "DROP VIEW IF EXISTS pipeline_confirmed_cases_v4")
-                self._exec(c, f"{create} pipeline_confirmed_cases_v4 AS {_LATEST_V4}")
+                if self.postgres:
+                    # One process at a time, so replicas starting together do not race.
+                    self._exec(c, "SELECT pg_advisory_xact_lock(490002)")
+                self._exec(c, "CREATE TABLE IF NOT EXISTS schema_migrations "
+                              "(version TEXT PRIMARY KEY, description TEXT NOT NULL, applied_at TEXT NOT NULL)")
+                self._migrate_0001(c)
+                self._migrate_0002(c)
+                for version, description in MIGRATIONS:
+                    self._exec(c, "INSERT INTO schema_migrations VALUES (?,?,?) ON CONFLICT(version) DO NOTHING",
+                               (version, description, now_bkk().isoformat()))
         except Exception:
             self.close()
             raise
+
+    def _migrate_0001(self, c) -> None:
+        for sql in TABLES:
+            self._exec(c, sql)
+        self._add_missing_columns(c)
+        create = "CREATE OR REPLACE VIEW" if self.postgres else "CREATE VIEW IF NOT EXISTS"
+        self._exec(c, f"{create} pipeline_confirmed_cases AS {_LATEST}")
+        self._exec(c, f"{create} pipeline_case_contacts AS {_CONTACTS}")
+        self._exec(c, f"{create} pipeline_confirmed_cases_v2 AS {_LATEST_V2}")
+        self._exec(c, f"{create} pipeline_confirmed_cases_v3 AS {_LATEST_V3}")
+        if not self.postgres:
+            self._exec(c, "DROP VIEW IF EXISTS pipeline_confirmed_cases_v4")
+        self._exec(c, f"{create} pipeline_confirmed_cases_v4 AS {_LATEST_V4}")
+
+    def _migrate_0002(self, c) -> None:
+        if not self.postgres:
+            return
+        from psycopg import sql
+        schema = self._exec(c, "SELECT current_schema()").fetchone()[0]
+        for env, default, objects in PIPELINE_GRANTS:
+            role = os.getenv(env, default)
+            if not self._exec(c, "SELECT 1 FROM pg_roles WHERE rolname=?", (role,)).fetchone():
+                # Creating roles is the DBA's job (see migrations/pipeline_roles.sql).
+                log.warning("Pipeline role %s does not exist; no grant made", role)
+                continue
+            c.execute(sql.SQL("GRANT USAGE ON SCHEMA {} TO {}").format(sql.Identifier(schema), sql.Identifier(role)))
+            for name in objects:
+                c.execute(sql.SQL("GRANT SELECT ON {} TO {}").format(sql.Identifier(name), sql.Identifier(role)))
 
     def _configure(self, conn) -> None:
         conn.execute(f"SET statement_timeout = {self.statement_timeout_ms}")
