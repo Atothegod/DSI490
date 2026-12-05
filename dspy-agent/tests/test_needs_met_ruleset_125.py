@@ -41,7 +41,7 @@ def test_not_yet_received_keeps_m1(text):
 
 
 def test_version_bumped():
-    assert RULESET_VERSION == "1.2.5"
+    assert RULESET_VERSION >= "1.2.5"  # 1.2.6 (wrong-person downgrade) came later
 
 
 def test_one_need_met_another_still_missing_stays_m1():

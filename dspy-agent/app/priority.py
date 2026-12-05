@@ -5,7 +5,7 @@ import re
 
 from .schemas import CasePriority, Extraction, RiskFacts, now_bkk, requested_help_from_text
 
-RULESET_VERSION = "1.2.5"  # 1.2.5: "ได้รับอาหารแล้ว", "ไม่เอาอาหารแล้ว", "เปลี่ยนจากขออาหาร" end basic_needs_unmet; 1.2.4: "เดินเองไม่ได้/ไม่ไหว" grounds cannot_self_evacuate (H2); 1.2.3: a current seizure report is life_threat in code (not "ชักจะ/ชักช้า/ชักชวน"); 1.2.2: H4 grounds "อันตรายถึงชีวิต"; 1.2.1: "ปลอดภัยดี" grounds in_safe_place; 1.2.0: C2, C3, H6-H8, widened H3/H5/M2; 1.1.2: clause-scoped hedges
+RULESET_VERSION = "1.2.6"  # 1.2.6: one person recovering does not end life_threat while another is still in danger; 1.2.5: "ได้รับอาหารแล้ว", "ไม่เอาอาหารแล้ว", "เปลี่ยนจากขออาหาร" end basic_needs_unmet; 1.2.4: "เดินเองไม่ได้/ไม่ไหว" grounds cannot_self_evacuate (H2); 1.2.3: a current seizure report is life_threat in code (not "ชักจะ/ชักช้า/ชักชวน"); 1.2.2: H4 grounds "อันตรายถึงชีวิต"; 1.2.1: "ปลอดภัยดี" grounds in_safe_place; 1.2.0: C2, C3, H6-H8, widened H3/H5/M2; 1.1.2: clause-scoped hedges
 INSUFFICIENT_REASON = "ข้อมูลไม่เพียงพอสำหรับการประเมิน"
 
 # Evidence must report the fact itself; age, family roles and drug names alone
@@ -262,6 +262,8 @@ def merge_facts_with_holds(current: RiskFacts, current_evidence: dict[str, str],
             continue
         new = getattr(update, name)
         if name in MEDICAL_FACTS and values.get(name) is True and new is False:
+            if name == "life_threat" and _life_threat_active(f"{merged.get(name, '')} {quote}"):
+                continue  # another person is still in danger: "พ่อหมดสติ แม่ก็หมดสติ" then "แม่ฟื้นแล้ว"
             held[name] = quote
             continue
         values[name], merged[name] = new, quote
