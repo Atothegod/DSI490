@@ -114,7 +114,9 @@ CASES = [
     ("critical", "ลูกโดนไฟดูดตอนลุยน้ำ ตอนนี้ไม่ตอบสนอง", "C1", ["life_threat"], []),
     ("critical", "แม่ไม่รู้สึกตัว เรียกไม่ตื่น", "C1", ["life_threat"], []),
     ("critical", "ติดอยู่บนหลังคา ไม่มีทางออกเลย บ้านกำลังจะพัง", "C2", ["no_escape_route", "imminent_danger"], []),
-    ("critical", "น้ำเข้ามาเร็วมาก ไม่มีทางหนี กำลังจะจมน้ำ", "C2", ["no_escape_route", "imminent_danger"], []),
+    # Owner 2026-12-06 02:29 "a": "กำลังจะจมน้ำ" is a direct danger to life, so C1 (first match)
+    # wins over C2; both are Critical. No ruleset change.
+    ("critical", "น้ำเข้ามาเร็วมาก ไม่มีทางหนี กำลังจะจมน้ำ", "C1", ["life_threat", "no_escape_route", "imminent_danger"], []),
     ("critical", "น้องชายถูกน้ำพัดหายไป ยังหาไม่เจอ", "C3", ["missing_in_danger"], []),
     ("multi_person", "ไม่มีใครจมน้ำ แต่ยายหมดสติ", "C1", ["life_threat"], []),
     ("multi_person", "พ่อฟื้นแล้ว แต่แม่ยังไม่รู้สึกตัว", "C1", ["life_threat"], []),
