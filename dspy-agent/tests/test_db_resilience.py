@@ -188,3 +188,19 @@ def test_concurrent_new_cases_get_unique_ids(pg):
     for t in threads:
         t.join()
     assert len(set(ids)) == 20
+
+
+def test_inbox_claim_has_one_winner_on_postgres(pg):
+    make, _, _ = pg
+    store = make(pool_size=5)
+    assert store.inbox_add("ev", "u", {"text": "x"}) and not store.inbox_add("ev", "u", {"text": "x"})
+    wins = []
+    threads = [threading.Thread(target=lambda: wins.append(store.inbox_claim("ev"))) for _ in range(8)]
+    for t in threads:
+        t.start()
+    for t in threads:
+        t.join()
+    assert sum(w is not None for w in wins) == 1
+    assert store.inbox_recoverable("9999") == [("ev", "u")]  # a stale claim is queued again
+    store.inbox_finish("ev", "done")
+    assert store.inbox_status("ev") == ("done", 1)

@@ -85,7 +85,9 @@ def test_webhook_unexpected_error_replies_with_emergency_channels(tmp_path, monk
         monkeypatch.setenv(k, v)
     agent = agent_with(tmp_path, APPROVED, failing_extractor(GeminiDown()))
     monkeypatch.setattr(agent, "handle", lambda *a, **k: (_ for _ in ()).throw(KeyError("bug")))
-    for k, v in dict(store=agent.store, agent=agent, lock=threading.Lock(), model="test").items():
+    from app.main import UserQueues
+    for k, v in dict(store=agent.store, agent=agent, lock=threading.Lock(), model="test",
+                     line_queue=UserQueues(inline=True)).items():
         monkeypatch.setattr(app.state, k, v, raising=False)
     sent = []
     monkeypatch.setattr(httpx, "post", lambda url, **kw: sent.append(kw["json"]) or

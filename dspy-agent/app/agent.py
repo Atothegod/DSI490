@@ -15,6 +15,7 @@ from __future__ import annotations
 import json
 import logging
 import re
+from contextlib import nullcontext
 from dataclasses import dataclass, field
 from datetime import timedelta
 from pathlib import Path
@@ -1190,21 +1191,33 @@ class Agent1:
     # Draft reminder (หัวข้อ 8) — เรียกจาก background job
     # ------------------------------------------------------------------
 
-    def due_reminders(self, now=None) -> list[tuple[str, str, str]]:
+    def due_reminders(self, now=None, hold=None) -> list[tuple[str, str, str]]:
+        """hold(user_ref) is the caller's per-user lock, so a reminder never
+        interleaves with a turn of the same user; the case is reloaded under it."""
         now = now or now_bkk()
+
+        def due_now(case) -> bool:
+            return (case is not None and case.is_draft_open and not case.reminder_sent
+                    and case.intake_status != IntakeStatus.CONFIRMED
+                    and now - parse_time(case.last_user_at) >= DRAFT_REMINDER_AFTER)
         due = []
-        for case in self.store.all_active_cases():
-            if not case.is_draft_open or case.reminder_sent or case.intake_status == IntakeStatus.CONFIRMED:
+        for candidate in self.store.all_active_cases():
+            if not due_now(candidate):
                 continue
-            if now - parse_time(case.last_user_at) < DRAFT_REMINDER_AFTER:
-                continue
-            reply = Reply()
-            reply.add(self.t["draft_reminder"])
-            case.reminder_sent = True
-            self.store.save_case(case)
-            self.store.add_event(case.case_id, "draft_reminder_sent", {"draft_round": case.draft_round})
-            due.append((case.user_ref, case.case_id, "\n\n".join(reply.parts)))
+            with hold(candidate.user_ref) if hold else nullcontext():
+                case = self.store.load_case(candidate.case_id)
+                if not due_now(case):
+                    continue
+                due.append(self._send_reminder(case))
         return due
+
+    def _send_reminder(self, case: Case) -> tuple[str, str, str]:
+        reply = Reply()
+        reply.add(self.t["draft_reminder"])
+        case.reminder_sent = True
+        self.store.save_case(case)
+        self.store.add_event(case.case_id, "draft_reminder_sent", {"draft_round": case.draft_round})
+        return case.user_ref, case.case_id, "\n\n".join(reply.parts)
 
     def close_case(self, case_id: str, *, actor: str, reason: str) -> bool:
         """เรียกโดยเจ้าหน้าที่หลังบ้านเท่านั้น Agent 1 ไม่ปิดเคสเอง"""

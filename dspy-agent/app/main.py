@@ -17,7 +17,11 @@ import logging
 import os
 import secrets
 import threading
+from collections import deque
+from concurrent.futures import ThreadPoolExecutor
 from contextlib import asynccontextmanager, contextmanager
+from dataclasses import asdict
+from datetime import timedelta
 from pathlib import Path
 
 import dspy
@@ -30,7 +34,7 @@ from pydantic import BaseModel, Field, model_validator
 from .agent import Agent1
 from .knowledge import DEFAULT_THRESHOLD, KnowledgeBase, missing_emergency_contacts
 from .response import ResponseGenerator
-from .schemas import TurnOutput
+from .schemas import TurnOutput, now_bkk
 from .store import Store
 
 load_dotenv()
@@ -63,6 +67,57 @@ class EventLocks:
 
 
 line_event_locks = EventLocks()
+user_locks = EventLocks()  # one turn at a time per user; different users run in parallel
+
+MAX_INBOX_ATTEMPTS = 3
+STALE_INBOX_SECONDS = 120  # longer than any turn, including model timeouts
+
+
+class UserQueues:
+    """Run each user's LINE events in arrival order on a worker pool, so users
+    do not wait for one another. inline=True runs them in the caller (tests)."""
+
+    def __init__(self, workers: int | None = None, inline: bool = False):
+        self.inline = inline
+        self.guard = threading.Lock()
+        self.queues: dict[str, deque] = {}
+        self.scheduled: set[str] = set()
+        self.pool = None if inline else ThreadPoolExecutor(
+            max_workers=workers or int(os.getenv("LINE_WORKERS", "4")), thread_name_prefix="line")
+
+    def submit(self, user_ref: str, event_id: str) -> None:
+        with self.guard:
+            if event_id in self.scheduled:
+                return
+            self.scheduled.add(event_id)
+            if user_ref in self.queues:
+                self.queues[user_ref].append(event_id)
+                return
+            self.queues[user_ref] = deque([event_id])
+        if self.inline:
+            self._drain(user_ref)
+        else:
+            self.pool.submit(self._drain, user_ref)
+
+    def _drain(self, user_ref: str) -> None:
+        while True:
+            with self.guard:
+                queue = self.queues[user_ref]
+                if not queue:
+                    del self.queues[user_ref]
+                    return
+                event_id = queue.popleft()
+            try:
+                process_inbox_event(event_id)
+            except Exception as exc:  # never let one event stop the user's queue
+                log.error("LINE event failed: %s", type(exc).__name__)
+            finally:
+                with self.guard:
+                    self.scheduled.discard(event_id)
+
+    def shutdown(self) -> None:
+        if self.pool is not None:
+            self.pool.shutdown(wait=True)
 
 
 class LocationPayload(BaseModel):
@@ -118,7 +173,7 @@ def push_line(line_user_id: str, output: TurnOutput) -> None:
 
 
 def send_reminders(agent: Agent1, store: Store) -> None:
-    for user_ref, case_id, text in agent.due_reminders():
+    for user_ref, case_id, text in agent.due_reminders(hold=user_locks.hold):
         line_user_id = store.line_id(user_ref)
         if line_user_id and os.getenv("LINE_CHANNEL_ACCESS_TOKEN"):
             push_line(line_user_id, TurnOutput(output_text=text, case_id=case_id))
@@ -152,14 +207,22 @@ async def lifespan(app: FastAPI):
         log.warning("Knowledge Base ว่าง: ยังไม่มีเอกสารที่ผ่านผู้ตรวจ (ตั้ง KB_ALLOW_UNREVIEWED=1 เฉพาะตอนพัฒนา)")
     app.state.agent = Agent1(app.state.store, knowledge,
                              generator=ResponseGenerator(use_llm=os.getenv("ENABLE_RESPONSE_GENERATOR", "1") != "0"))
-    app.state.lock = threading.Lock()  # ประมวลผลทีละข้อความ เพื่อไม่ให้ Case State ชนกัน
+    app.state.line_queue = UserQueues()
+    recover_inbox(stale_after_seconds=0)  # events left by a previous process
     stop = threading.Event()
 
     def background():
-        while not stop.wait(60):
+        tick = 0
+        while not stop.wait(15):
+            tick += 1
             try:
-                with app.state.lock:
-                    send_reminders(app.state.agent, app.state.store)
+                recover_inbox()
+            except Exception as exc:
+                log.error("inbox recovery failed: %s", type(exc).__name__)
+            if tick % 4:
+                continue
+            try:
+                send_reminders(app.state.agent, app.state.store)
             except Exception as exc:
                 log.error("reminder job failed: %s", type(exc).__name__)
 
@@ -170,6 +233,7 @@ async def lifespan(app: FastAPI):
     finally:
         stop.set()
         worker.join(timeout=65)
+        app.state.line_queue.shutdown()
         app.state.store.close()
 
 
@@ -193,7 +257,7 @@ def require_test_access(authorization: str | None = Header(default=None)):
 
 @app.post("/chat", response_model=TurnOutput, dependencies=[Depends(require_test_access)])
 def chat(payload: ChatRequest) -> TurnOutput:
-    with app.state.lock:
+    with user_locks.hold(payload.user_id):
         try:
             return app.state.agent.handle(payload.user_id, **payload.agent_kwargs())
         except Exception as exc:
@@ -238,7 +302,7 @@ def inspection_priority(payload: str) -> dict | None:
 def local_inspector(user_id: str, response: Response):
     """Read actual draft/confirmed rows from the disposable localhost test DB."""
     response.headers["Cache-Control"] = "no-store"
-    with app.state.lock:
+    with user_locks.hold(user_id):
         store = app.state.store
         with store.transaction() as cursor:
             rows = store._exec(cursor,
@@ -281,7 +345,7 @@ def require_admin(authorization: str | None = Header(default=None)):
 @app.get("/dev/database", dependencies=[Depends(require_admin)], include_in_schema=False)
 def dev_database(user_id: str):
     """อ่านแถวที่บันทึกจริง เฉพาะผู้ใช้ที่เลือก สำหรับผู้ดูแลหน้าทดสอบ"""
-    with app.state.lock:
+    with user_locks.hold(user_id):
         store = app.state.store
         tables = {}
         with store.transaction() as c:
@@ -303,17 +367,93 @@ def dev_database(user_id: str):
 
 @app.post("/cases/{case_id}/close", dependencies=[Depends(require_admin)])
 def close_case(case_id: str, payload: CloseRequest):
-    with app.state.lock:
+    case = app.state.store.load_case(case_id)
+    if case is None:
+        raise HTTPException(status_code=404, detail="Unknown or already closed case")
+    with user_locks.hold(case.user_ref):
         if not app.state.agent.close_case(case_id, actor=payload.actor, reason=payload.reason):
             raise HTTPException(status_code=404, detail="Unknown or already closed case")
     return {"closed": True}
 
 
+def _run_turn(event) -> TurnOutput | None:
+    """The agent turn for one event, at most once: its output is kept in
+    webhook_receipts, so a retry reuses it instead of running the turn again."""
+    store, agent = app.state.store, app.state.agent
+    with user_locks.hold(event.user_id):
+        cached = store.receipt(event.event_id)
+        if cached and cached.get("delivered"):
+            return None
+        store.set_line_id(event.user_id, event.line_user_id)
+        if cached:
+            output = TurnOutput.model_validate(cached["output"])
+        elif event.kind == "unsupported":
+            output = TurnOutput(output_text=agent.t["unsupported_message"])
+        else:
+            try:
+                output = agent.handle(event.user_id, **event.agent_kwargs())
+            except Exception as exc:
+                log.error("LINE processing failed: %s", type(exc).__name__)
+                # Deterministic reply with approved emergency channels; a fresh
+                # user message can retry. Never log message content.
+                output = agent.fallback_output()
+        store.record_receipt(event.event_id, {"output": output.model_dump(mode="json"), "delivered": False})
+    return output
+
+
+def _send_line(event, output: TurnOutput) -> None:
+    """Reply with the event's token; if LINE rejects it (expired after a delay or a
+    restart), push to the user instead. Network errors raise so the event is retried."""
+    from .line_adapter import build_messages
+    token = os.environ["LINE_CHANNEL_ACCESS_TOKEN"]
+    messages = build_messages(output, style=os.getenv("LINE_MESSAGE_STYLE", "flex"))
+    if event.reply_token:
+        response = httpx.post(f"{LINE_API}/reply", headers={"Authorization": "Bearer " + token},
+                              json={"replyToken": event.reply_token, "messages": messages}, timeout=10)
+        if response.status_code != 400 or not event.line_user_id:
+            response.raise_for_status()
+            return
+    push_line(event.line_user_id, output)
+
+
+def process_inbox_event(event_id: str) -> None:
+    from .line_adapter import LineInput
+    store = app.state.store
+    with line_event_locks.hold(event_id):
+        status = store.inbox_status(event_id)
+        if status and status[0] == "queued" and status[1] >= MAX_INBOX_ATTEMPTS:
+            log.error("LINE event dropped after %s attempts", status[1])
+            store.inbox_finish(event_id, "failed", "max attempts")
+            return
+        claim = store.inbox_claim(event_id)
+        if claim is None:
+            return  # done, failed, or another worker has it
+        payload = claim["payload"]
+        event = LineInput(**{**payload, "location": tuple(payload["location"]) if payload.get("location") else None})
+        try:
+            output = _run_turn(event)
+            if output is not None:
+                _send_line(event, output)
+                store.record_receipt(event_id, {"output": output.model_dump(mode="json"), "delivered": True})
+            store.inbox_finish(event_id, "done")
+        except Exception as exc:
+            log.error("LINE event will be retried: %s", type(exc).__name__)
+            store.inbox_release(event_id, type(exc).__name__)
+
+
+def recover_inbox(stale_after_seconds: float = STALE_INBOX_SECONDS) -> None:
+    """Queue again events that a crashed worker or process left behind."""
+    cutoff = (now_bkk() - timedelta(seconds=stale_after_seconds)).isoformat()
+    for event_id, user_ref in app.state.store.inbox_recoverable(cutoff):
+        app.state.line_queue.submit(user_ref, event_id)
+
+
 @app.post("/line/webhook")
 async def line_webhook(request: Request, x_line_signature: str | None = Header(default=None)):
+    """Verify, store each event durably, answer 200 at once; workers do the rest."""
     from starlette.concurrency import run_in_threadpool
 
-    from .line_adapter import build_messages, parse_webhook, verify_signature
+    from .line_adapter import parse_webhook, verify_signature
     body = await request.body()
     secret, salt, token = (os.getenv(k) for k in ("LINE_CHANNEL_SECRET", "LINE_USER_HMAC_SECRET", "LINE_CHANNEL_ACCESS_TOKEN"))
     if not all((secret, salt, token)):
@@ -325,41 +465,15 @@ async def line_webhook(request: Request, x_line_signature: str | None = Header(d
     except (ValueError, KeyError, TypeError):
         raise HTTPException(status_code=400, detail="Invalid webhook")
 
-    def process_event(event):
-        store, agent = app.state.store, app.state.agent
-        if not event.event_id or event.kind == "unfollow" or not event.reply_token:
-            return
-        with app.state.lock:
-            cached = store.receipt(event.event_id)
-            if cached and cached.get("delivered"):
-                return
-            store.set_line_id(event.user_id, event.line_user_id)
-            if cached:
-                output = TurnOutput.model_validate(cached["output"])
-            elif event.kind == "unsupported":
-                output = TurnOutput(output_text=agent.t["unsupported_message"])
-            else:
-                try:
-                    output = agent.handle(event.user_id, **event.agent_kwargs())
-                except Exception as exc:
-                    log.error("LINE processing failed: %s", type(exc).__name__)
-                    # Deterministic reply with approved emergency channels; a fresh
-                    # user message can retry. Never log message content.
-                    output = agent.fallback_output()
-            store.record_receipt(event.event_id, {"output": output.model_dump(mode="json"), "delivered": False})
-        try:
-            httpx.post(f"{LINE_API}/reply", headers={"Authorization": "Bearer " + token},
-                       json={"replyToken": event.reply_token, "messages": build_messages(
-                           output, style=os.getenv("LINE_MESSAGE_STYLE", "flex"))},
-                       timeout=10).raise_for_status()
-        except httpx.HTTPError:
-            raise HTTPException(status_code=502, detail="LINE reply failed")
-        store.record_receipt(event.event_id, {"output": output.model_dump(mode="json"), "delivered": True})
-
-    def handle():
+    def accept():
+        store = app.state.store
         for event in events:
-            with line_event_locks.hold(event.event_id):
-                process_event(event)
+            if not event.event_id or event.kind == "unfollow" or not event.reply_token:
+                continue
+            store.inbox_add(event.event_id, event.user_id, asdict(event))
+            status = store.inbox_status(event.event_id)
+            if status and status[0] == "queued":  # new, or a redelivery of one waiting to retry
+                app.state.line_queue.submit(event.user_id, event.event_id)
 
-    await run_in_threadpool(handle)
+    await run_in_threadpool(accept)
     return {"ok": True}

@@ -47,6 +47,11 @@ TABLES = (
     """CREATE TABLE IF NOT EXISTS case_events (
         event_id TEXT PRIMARY KEY, case_id TEXT, event TEXT NOT NULL, payload TEXT NOT NULL, created_at TEXT NOT NULL)""",
     "CREATE TABLE IF NOT EXISTS webhook_receipts (event_id TEXT PRIMARY KEY, response TEXT)",
+    # Durable LINE inbox: an event is stored before the webhook answers 200 and
+    # its payload (which may hold message text) is cleared once it is finished.
+    """CREATE TABLE IF NOT EXISTS webhook_inbox (
+        event_id TEXT PRIMARY KEY, user_ref TEXT NOT NULL, payload TEXT, status TEXT NOT NULL,
+        attempts INTEGER NOT NULL, received_at TEXT NOT NULL, updated_at TEXT NOT NULL, last_error TEXT)""",
 )
 
 _LATEST = """SELECT v.case_id, v.version, v.schema_version, c.case_status, v.confirmed_at, v.incident,
@@ -73,7 +78,54 @@ _CONTACTS = """SELECT k.case_id, k.version, k.first_name, k.last_name, k.phone_n
     WHERE k.version = (SELECT MAX(k2.version) FROM case_version_contacts k2 WHERE k2.case_id = k.case_id)"""
 
 
-class Store:
+class _Inbox:
+    """webhook_inbox operations, mixed into Store."""
+
+    def inbox_add(self, event_id: str, user_ref: str, payload: dict) -> bool:
+        now = now_bkk().isoformat()
+        with self.transaction() as c:
+            cur = self._exec(c, "INSERT INTO webhook_inbox VALUES (?,?,?,?,?,?,?,?) ON CONFLICT(event_id) DO NOTHING",
+                             (event_id, user_ref, json.dumps(payload, ensure_ascii=False), "queued", 0, now, now, None))
+            return cur.rowcount == 1
+
+    def inbox_claim(self, event_id: str) -> dict | None:
+        """queued -> processing; only one worker can win the claim."""
+        with self.transaction() as c:
+            cur = self._exec(c, "UPDATE webhook_inbox SET status='processing', attempts=attempts+1, updated_at=? "
+                                "WHERE event_id=? AND status='queued'", (now_bkk().isoformat(), event_id))
+            if cur.rowcount != 1:
+                return None
+            payload, attempts = self._exec(c, "SELECT payload, attempts FROM webhook_inbox WHERE event_id=?",
+                                           (event_id,)).fetchone()
+        return {"payload": json.loads(payload), "attempts": attempts}
+
+    def inbox_finish(self, event_id: str, status: str, error: str | None = None) -> None:
+        with self.transaction() as c:
+            self._exec(c, "UPDATE webhook_inbox SET status=?, payload=NULL, last_error=?, updated_at=? WHERE event_id=?",
+                       (status, error, now_bkk().isoformat(), event_id))
+
+    def inbox_release(self, event_id: str, error: str) -> None:
+        with self.transaction() as c:
+            self._exec(c, "UPDATE webhook_inbox SET status='queued', last_error=?, updated_at=? "
+                          "WHERE event_id=? AND status='processing'", (error, now_bkk().isoformat(), event_id))
+
+    def inbox_status(self, event_id: str) -> tuple[str, int] | None:
+        with self.transaction() as c:
+            return self._exec(c, "SELECT status, attempts FROM webhook_inbox WHERE event_id=?", (event_id,)).fetchone()
+
+    def inbox_recoverable(self, stale_before: str) -> list[tuple[str, str]]:
+        """Events to run again, oldest first: queued ones not touched since stale_before,
+        and processing ones left behind by a crashed worker or process."""
+        with self.transaction() as c:
+            self._exec(c, "UPDATE webhook_inbox SET status='queued', last_error='stale' "
+                          "WHERE status='processing' AND updated_at<=?", (stale_before,))
+            return [tuple(r) for r in self._exec(
+                c, "SELECT event_id, user_ref FROM webhook_inbox WHERE status='queued' AND updated_at<=? "
+                   "ORDER BY received_at, event_id", (stale_before,)).fetchall()]
+
+
+
+class Store(_Inbox):
     def __init__(self, url: str = "sqlite:///:memory:", *, pool_size: int | None = None,
                  pool_timeout: float | None = None, statement_timeout_ms: int | None = None,
                  application_name: str = "dsi490-agent1"):
@@ -372,3 +424,4 @@ def priority_reason(value) -> str:
 
 def priority_columns(priority) -> tuple[str, str]:
     return priority.level.value, priority.reason
+

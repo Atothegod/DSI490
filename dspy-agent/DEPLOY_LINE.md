@@ -43,6 +43,13 @@ curl http://127.0.0.1:8010/health
 ```
 
 `/health` ตอบ 200 เมื่อฐานข้อมูลใช้ได้ และ 503 เมื่อเชื่อมต่อไม่ได้หรือ connection เต็ม (รอไม่เกิน 2 วินาที) ถ้า PostgreSQL restart ระบบจะเชื่อมต่อใหม่เองในคำขอถัดไป
+Webhook ตรวจ signature บันทึก event ลงตาราง `webhook_inbox` แล้วตอบ 200 ทันที โดยไม่รอ Gemini ส่วนการประมวลผลทำใน worker (`LINE_WORKERS` ค่าเริ่มต้น 4)
+- ข้อความของผู้ใช้คนเดียวกันจะประมวลผลตามลำดับ ส่วนผู้ใช้ต่างคนจะทำพร้อมกัน
+- event ที่ได้ซ้ำจะไม่ทำ turn ซ้ำ เพราะผลแต่ละ event เก็บไว้ใน `webhook_receipts`
+- ถ้า worker หรือ process ล่ม ระบบจะดึง event ที่ค้างกลับมาทำใหม่ตอนเริ่มบริการและทุก 15 วินาที (event ที่ค้างสถานะ processing เกิน 120 วินาที) ลองได้สูงสุด 3 ครั้ง แล้วจึงบันทึกเป็น failed
+- ถ้า reply token ใช้ไม่ได้ (LINE ตอบ 400 เช่นหมดอายุหลัง restart) จะส่งแบบ push แทน ซึ่งนับรวมในโควตาข้อความของ LINE OA
+- เมื่อทำเสร็จ ระบบจะลบข้อความของผู้ใช้ออกจาก `webhook_inbox`
+
 PostgreSQL ใช้ connection pool ตั้งค่าด้วย `DB_POOL_SIZE` (ค่าเริ่มต้น 5), `DB_POOL_TIMEOUT_SECONDS` (5) และ `DB_STATEMENT_TIMEOUT_MS` (10000)
 
 Compose ใช้ PostgreSQL พร้อม persistent volume จากนั้นตั้ง reverse proxy ของเซิร์ฟเวอร์ให้โดเมน HTTPS ชี้มายัง port 8010

@@ -16,7 +16,9 @@ def api(monkeypatch):
  for key,value in {'APP_ENV':'development','LINE_CHANNEL_SECRET':'secret','LINE_CHANNEL_ACCESS_TOKEN':'test-token','LINE_USER_HMAC_SECRET':'salt','AGENT_ADMIN_TOKEN':'admin'}.items():monkeypatch.setenv(key,value)
  store=Store('sqlite:///:memory:')
  agent=Agent1(store,KnowledgeBase(),extractor=lambda *args:Extraction(),generator=ResponseGenerator(use_llm=False))
- for k,v in dict(store=store,agent=agent,lock=threading.Lock(),model='test',local_inspector_token='inspector-cookie').items():monkeypatch.setattr(app.state,k,v,raising=False)
+ # Run queued LINE events in the request thread so assertions see the reply (Blocker #4 made the webhook async).
+ from app.main import UserQueues
+ for k,v in dict(store=store,agent=agent,lock=threading.Lock(),model='test',local_inspector_token='inspector-cookie',line_queue=UserQueues(inline=True)).items():monkeypatch.setattr(app.state,k,v,raising=False)
  deliveries=[]
  def post(url,**kwargs):
   deliveries.append((url,kwargs));return httpx.Response(200,request=httpx.Request('POST',url))
@@ -93,7 +95,9 @@ def test_line_reply_failure_can_retry_without_duplicate_turn(api,monkeypatch):
  def fail(*args,**kwargs):raise httpx.ConnectError('test')
  monkeypatch.setattr(httpx,'post',fail)
  body={'events':[{'type':'follow','source':{'type':'user','userId':'Utest'},'webhookEventId':'retry-1','replyToken':'r'}]}
- assert signed(client,body).status_code==502
+ # Async webhook (Blocker #4): the event is stored and acknowledged with 200; the failed
+ # reply leaves it queued, and the redelivery below retries it without a second turn.
+ assert signed(client,body).status_code==200
  monkeypatch.setattr(httpx,'post',post)
  assert signed(client,body).status_code==200
  assert len(calls)==1 and len(sent)==1
