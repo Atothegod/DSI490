@@ -5,7 +5,7 @@ import re
 
 from .schemas import CasePriority, Extraction, RiskFacts, now_bkk, requested_help_from_text
 
-RULESET_VERSION = "1.2.2"  # 1.2.2: H4 grounds "อันตรายถึงชีวิต"; 1.2.1: "ปลอดภัยดี" grounds in_safe_place; 1.2.0: C2, C3, H6-H8, widened H3/H5/M2; 1.1.2: clause-scoped hedges
+RULESET_VERSION = "1.2.3"  # 1.2.3: a current seizure report is life_threat in code (not "ชักจะ/ชักช้า/ชักชวน"); 1.2.2: H4 grounds "อันตรายถึงชีวิต"; 1.2.1: "ปลอดภัยดี" grounds in_safe_place; 1.2.0: C2, C3, H6-H8, widened H3/H5/M2; 1.1.2: clause-scoped hedges
 INSUFFICIENT_REASON = "ข้อมูลไม่เพียงพอสำหรับการประเมิน"
 
 # Evidence must report the fact itself; age, family roles and drug names alone
@@ -139,7 +139,8 @@ def _life_threat_active(quote: str, *, symptom_only: str | None = None) -> bool:
 def active_seizure(text: str) -> bool:
     """Recognize explicit current seizure reports using the scoped risk checks."""
     return bool(re.search(
-        r"(?:กำลัง|ยัง|เริ่ม|มีอาการ)\s*ชัก(?!ชวน|นำ|จูง|ใย|ดาบ|โครก)|ชัก(?:เกร็ง|กระตุก|อยู่|ไม่หยุด)"
+        r"(?:กำลัง|ยัง|เริ่ม|มีอาการ)\s*ชัก(?!ชวน|นำ|จูง|ใย|ดาบ|โครก|จะ|ช้า|ธง|ว่าว|ผ้า|ม่าน|เย่อ|ไม่ไหว|สีหน้า|หน้า)"
+        r"|ชัก(?:เกร็ง|กระตุก|อยู่|ไม่หยุด)"
         r"|(?:^|[\s,]|คุณ)(?:ตา|ยาย|ปู่|ย่า|พ่อ|แม่|ลูก|เด็ก|คน)\s*ชัก(?=$|[\s,]|แล้ว|ครับ|ค่ะ|คะ)",
         text,
     ) and _life_threat_active(text, symptom_only="seizure"))

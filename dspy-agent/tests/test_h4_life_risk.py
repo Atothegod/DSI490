@@ -82,4 +82,4 @@ def test_negated_or_unsure_life_risk_is_not_h4(text):
 
 
 def test_ruleset_bumped_for_h4_grounding():
-    assert RULESET_VERSION == "1.2.2"
+    assert RULESET_VERSION >= "1.2.2"  # 1.2.3 (seizure) came later
