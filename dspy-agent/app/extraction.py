@@ -237,7 +237,7 @@ def proposed_people(text: str) -> dict[str, int] | None:
 
 
 _ADDED_UNKNOWN = re.compile(r"(?:มี)?(?:คน)?(?:อยู่ด้วย)?(?:เพิ่ม)?อีก(?:(?P<n>\d+|" + _WORD_NUMBER.pattern
-                            + r")คน|คน(?:นึง|หนึ่ง)?)(?:ครับ|ค่ะ|คะ|นะ|จ้า)*")
+                            + r")คน|คน(?:นึง|หนึ่ง)?)(?:ด้วย)?(?:ครับ|ค่ะ|คะ|นะ|จ้า)*")
 
 
 def added_people_unknown(text: str) -> int | None:

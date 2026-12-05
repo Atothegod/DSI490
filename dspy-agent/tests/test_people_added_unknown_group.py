@@ -58,3 +58,33 @@ def test_typing_the_group_works_too(tmp_path):
     out = a.handle("u", text="เด็กค่ะ")
     people = a.store.load_case(out.case_id).incident.affected_people
     assert (people.elderly, people.children) == (1, 1)
+
+
+# Owner, HTML chat 2026-12-06 02:11: "มีอีกคนนึงด้วย" and "มีอีกคน" while the bot was still
+# asking "มีผู้สูงอายุ 1 คน ใช่ไหมคะ? มีใครเพิ่มเติมไหมคะ?" got the same question again.
+def at_confirmation(tmp_path):
+    a = Agent1(Store("sqlite:///:memory:"), KnowledgeBase(str(kb_file(tmp_path, APPROVED))),
+               extractor=model, generator=ResponseGenerator(use_llm=False))
+    a.handle("u", postback="consent=yes")
+    out = a.handle("u", text="น้ำท่วมบ้าน มีตาติดเตียง 1 คน ขอเรืออพยพ")
+    assert out.pending_question == "affected_people_confirmation"
+    return a
+
+
+@pytest.mark.parametrize("text", ["มีอีกคนนึงด้วย", "มีอีกคน", "มีอีกคนนึงค่ะ", "มีคนอีกหนึ่งคนด้วยค่ะ"])
+def test_one_more_person_while_confirming_keeps_the_elderly_and_asks_the_group(tmp_path, text):
+    a = at_confirmation(tmp_path)
+    out = a.handle("u", text=text)
+    assert out.pending_question == "people_group"
+    assert "ใช่ไหมคะ" not in out.output_text  # not the same confirmation again
+    button = next(q.data for q in out.quick_replies if q.label == "ผู้ใหญ่")
+    out = a.handle("u", postback=button)
+    people = a.store.load_case(out.case_id).incident.affected_people
+    assert (people.elderly, people.other) == (1, 1)
+    assert "รวม 2 คน" in out.output_text
+    assert out.pending_question != "affected_people_confirmation"
+
+
+def test_another_person_answer_to_same_or_another_is_unchanged(tmp_path):
+    """"อีกคนค่ะ" answers "same person or another?"; it has no มี, so it is not an addition."""
+    assert added_people_unknown("อีกคนค่ะ") is None

@@ -295,10 +295,19 @@ class Agent1:
             if group and (case.pending_people_label or "").isdigit():
                 return self._text(user, f"มี{group[1]}เพิ่มอีก {case.pending_people_label} คน",
                                   message_id=message_id, reply=reply, selected=True)
+        confirming = case is not None and case.pending_question == "affected_people_confirmation"
         added = (added_people_unknown(f.text) if case and case.incident.problem
-                 and case.pending_question != "affected_people_confirmation" else None)
+                 and not (confirming and (case.people_repeat or case.pending_people_confirmation is None))
+                 else None)
         if added:
             # "มีคนอีกหนึ่งคน" (owner, HTML chat 2026-12-06): ask the group, then add and resume.
+            if confirming:
+                # "มีอีกคนนึงด้วย" answers "มีผู้สูงอายุ 1 คน ใช่ไหม มีใครเพิ่มเติมไหม" (02:11): the
+                # proposal stands, and one more person is added once the group is known.
+                case.incident.affected_people = case.pending_people_confirmation
+                case.slots[SlotName.AFFECTED_PEOPLE].evidence = "user_confirmed"
+                case.pending_people_confirmation = None
+                case.pending_people_label = None
             case.last_user_at = now_bkk()
             case.pending_question = "people_group"
             case.pending_people_label = str(added)
