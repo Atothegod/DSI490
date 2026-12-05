@@ -74,7 +74,7 @@ APP_DIR = Path(__file__).resolve().parent
 DRAFT_REMINDER_AFTER = timedelta(minutes=30)
 SUMMARY_MESSAGES = 3
 # คำถามเติมบริบทของปัญหาถามได้ไม่เกินนี้ต่อเคส ครบแล้วพักเรื่องรายละเอียด (ไม่ถือว่าครบ) ไปเก็บข้อมูลอื่นต่อ
-MAX_CONTEXT_ASKS = 3
+MAX_CONTEXT_ASKS = 3  # legacy: no longer a cap (owner 2026-12-05 17:53); detail asks pause like every item
 # Ruleset 1.2.0 follow-ups. Never ask water depth; only direction, escape and hazards.
 NO_ESCAPE_Q = "ตอนนี้ยังหนีไปที่สูงหรือจุดปลอดภัยได้ไหมคะ?"
 IMMINENT_Q = "ตอนนี้มีอันตรายที่อาจถึงชีวิตเร็ว ๆ นี้ไหมคะ เช่น บ้านกำลังพัง หรือกำลังจะถูกน้ำพัด?"
@@ -97,6 +97,14 @@ _FILLER = re.compile(r"^(?:(?:โอเค|โอเช|ตกลง|ได้�
 # "I can't give this" answers to a contact or pin question (not to the people count,
 # where "ไม่มีเด็ก" is an answer). The bot stops asking that item and moves on.
 _UNABLE = re.compile(r"ไม่(?:มี|รู้|ทราบ|สะดวก|อยาก|ขอ|ได้|เป็น)|จำไม่ได้|(?:ส่ง|กด|แชร์|ทำ)(?:หมุด|ตำแหน่ง)?ไม่(?:ได้|เป็น)")
+# A number the user says belongs to someone else (owner 2026-12-05: "ไม่นับ"; "ทุกคนต้อง ... ตอบครบ").
+_OTHERS_PHONE = re.compile(r"(?:เบอร์|โทร)\s*(?:ของ\s*)?(?:คุณ)?(?:ญาติ|ลูก|พ่อ|แม่|พี่|น้อง|เพื่อน|สามี|ภรรยา|แฟน|ป้า|ลุง|น้า|อา(?!จ)"
+                           r"|ปู่|ย่า|ตา(?!ม)|ยาย|หลาน|เจ้าของบ้าน|ผู้ใหญ่บ้าน|คนอื่น)")
+# A landmark or typed address. Kept in the problem text (owner 2026-12-05: "เก็บใน problem");
+# house number, หมู่, ซอย and ถนน are already [ADDRESS] from the privacy filter.
+_PLACE = re.compile(r"\[ADDRESS\]|(?:ใกล้|ตรงข้าม|ข้าง|หน้า|หลัง|แถว|เยื้อง|ติด|ปาก|ฝั่ง|ถัดจาก|อยู่)\s*(?:กับ\s*|ๆ\s*)?"
+                    r"(?:วัด|โรงเรียน|ร้าน|ตลาด|เซเว่น|7-?11|ปั๊ม|สะพาน|คลอง|ห้าง|โรงพยาบาล|รพ\.?|อบต|เทศบาล"
+                    r"|หมู่บ้าน|ชุมชน|มัสยิด|โบสถ์|สถานี|แยก|ป้าย|ศาลา|โรงงาน|บริษัท|คอนโด|หอพัก)")
 _UNABLE_SLOTS = (SlotName.LOCATION, SlotName.FIRST_NAME, SlotName.LAST_NAME, SlotName.PHONE_NUMBER)
 _PHONE_ONLY = re.compile(r"(?:เบอร์(?:โทรศัพท์|โทร)?|โทร)?\s*[\d +().-]{9,}\s*(?:ครับ|ค่ะ|คะ)?")
 _CONTEXT_ADMIN = re.compile(r"ผู้ประสบภัย|นามสกุล|ชื่อจริง|เบอร์โทร|หมุด|พิกัด|ทั้งหมดกี่คน|แบ่ง.*กลุ่ม|ระดับน้ำ|น้ำ.{0,30}(?:สูง|ลึก|ท่วมถึง|ถึงระดับ|แค่ไหน|เท่าไร|เท่าไหร่|กี่เมตร|กี่เซน|ถึงไหน)")
@@ -240,11 +248,17 @@ class Agent1:
                 self._reuse_contact(case, False, reply)
                 return self._finish(user, case, reply)
 
+        if case and f.phones and _OTHERS_PHONE.search(f.text):
+            f.phones.clear()  # not the reporter's number; it stays in the raw message only
+            reply.add(self.t["phone_not_reporter"])
+
         unable_slot = next((s for s in _UNABLE_SLOTS if case and case.pending_question == s.value), None)
         if (unable_slot is not None and len(f.text.strip()) <= 30 and _UNABLE.search(f.text)
                 and not f.phones and not is_medical_or_distress(f.text)):
             case.last_user_at = now_bkk()
             case.slots[unable_slot].unable = True
+            if unable_slot == SlotName.LOCATION:
+                self._keep_place(case, f.text)
             case.pending_question = None
             case.touch(changed=True)
             # Still required (owner 14:41/14:42): paused until the user sends something new.
@@ -419,6 +433,20 @@ class Agent1:
             self._continue(case, reply, resumed=interjected, count_unclear=ex.count_unclear)
         return self._finish(user, case, reply)
 
+    @staticmethod
+    def _keep_place(case: Case, filtered: str) -> None:
+        """Keep a landmark or typed address in the problem text. It never fills the pin."""
+        if not _PLACE.search(filtered):
+            return
+        display = case.problem_display or case.incident.problem
+        case.incident.problem = append_raw(case.incident.problem, filtered)
+        case.problem_display = append_raw(display, "จุดสังเกตที่ผู้แจ้งพิมพ์: " + filtered)
+
+    @staticmethod
+    def _detail_paused(case: Case) -> bool:
+        paused = case.slots[SlotName.PROBLEM].paused_rev
+        return paused is not None and case.draft_rev <= paused
+
     def _direct_answer(self, case: Case, f: FilterResult, text: str, reply: Reply) -> bool:
         """คำตอบของคำถาม PII บันทึกตรงลง Personal Data โดยไม่ผ่าน LLM"""
         pending = case.pending_question
@@ -493,6 +521,8 @@ class Agent1:
         if f.last_names and not p.last_name:
             p.last_name = f.last_names[0]
         case.address_masked = case.address_masked or f.address_masked
+        if case.pending_question == SlotName.LOCATION.value:
+            self._keep_place(case, f.text)
 
         # DB เก็บข้อความต้นฉบับ (evidence) ส่วนฉบับเรียบเรียงจาก LLM ใช้แสดงผล
         if ex.problem:
@@ -785,17 +815,22 @@ class Agent1:
     def _next_context_question(self, case: Case) -> str | None:
         """คำถามเติมบริบทที่ยังไม่เคยถาม: ของโมเดลก่อน แล้วค่อยใช้ template สำรองที่ต่างจากเดิม
         None = ครบเพดานหรือไม่มีคำถามใหม่แล้ว (พักเรื่องรายละเอียด ไม่ถือว่าครบ)"""
-        if case.slots[SlotName.PROBLEM].ask_count >= MAX_CONTEXT_ASKS:
-            return None
+        state = case.slots[SlotName.PROBLEM]
+        if self._detail_paused(case):
+            return None  # paused: the user added nothing new after two asks
         for question in (case.context_question, self.t["ask"]["problem"], *self.t["ask"]["problem_alt"]):
             if question and not self._asked_before(case, question) and not self._question_answered(case, question):
                 return question
+        if state.asked_rev is not None and case.draft_rev > state.asked_rev:
+            # Every wording has been used, but the user added something: ask again in turn.
+            pool = [self.t["ask"]["problem"], *self.t["ask"]["problem_alt"]]
+            return pool[state.ask_count % len(pool)]
         return None
 
     def _clarify_context(self, case: Case, text: str) -> None:
         """One extra model attempt, using remembered answers; never retry forever."""
         case.context_complete = False
-        if case.slots[SlotName.PROBLEM].ask_count >= MAX_CONTEXT_ASKS:
+        if self._detail_paused(case):
             case.context_question = None
             return
         try:
@@ -1010,6 +1045,7 @@ class Agent1:
                 reply.add(question)
                 case.slots[SlotName.PROBLEM].ask_count += 1
                 case.slots[SlotName.PROBLEM].asked_at = now_bkk()
+                case.slots[SlotName.PROBLEM].asked_rev = case.draft_rev
                 asked = case.conversation_context.asked_questions
                 asked.append(question[:240])
                 case.conversation_context.asked_questions = asked[-8:]

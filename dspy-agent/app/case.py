@@ -224,7 +224,7 @@ def note_unanswered(case: Case) -> None:
     except ValueError:
         return
     state = case.slots[slot]
-    if slot == SlotName.PROBLEM or state.satisfied or state.asked_rev is None:
+    if state.satisfied or state.asked_rev is None:
         return
     if case.draft_rev != state.asked_rev:
         state.ignored = 0  # the user is still engaged; ask again in other words
@@ -284,7 +284,7 @@ def summary_text(case: Case) -> str:
         f"4. ข้อมูลผู้ติดต่อ: {p.first_name} {p.last_name} · {mask_phone(p.phone_number or '')}",
     ]
     if case.address_masked:
-        lines.append("หมายเหตุ: ที่อยู่ที่พิมพ์มาไม่ได้บันทึกเป็นข้อมูลเคส ระบบใช้หมุดจุดเกิดเหตุแทน")
+        lines.append("หมายเหตุ: บ้านเลขที่ หมู่ ซอย และถนนที่พิมพ์มาถูกปิดไว้ ระบบใช้หมุดจุดเกิดเหตุเป็นตำแหน่งหลัก")
     lines.append("กรุณาตรวจสอบข้อมูล หากถูกต้องกด [ยืนยันข้อมูล] หากต้องการเปลี่ยนกด [แก้ไขข้อมูล]")
     return "\n".join(lines)
 
