@@ -264,8 +264,8 @@ class Agent1:
             # Still required (owner 14:41/14:42): paused until the user sends something new.
             case.slots[unable_slot].paused_rev = case.draft_rev
             reply.add(self.t["slot_unable"].format(label=SLOT_LABELS_TH[unable_slot]))
-            if not self._is_critical(case):
-                self._add_channels(reply, [d for n in ("1669", "1784") if (d := self.kb.hotline(n))])
+            if not case.hotlines_given:
+                self._brief_channels(case, reply, "emergency_after")
             self._continue(case, reply)
             return self._finish(user, case, reply)
 
@@ -412,7 +412,9 @@ class Agent1:
             reply.add(acknowledgement)
         first_critical_reply = self._is_critical(case) and not case.emergency_notified
         if first_critical_reply:
+            # Owner 2026-12-05 18:10: Critical gets 1669/1784 at once, briefly, once.
             case.emergency_notified = True
+            self._brief_channels(case, reply, "emergency_now")
         fallback_only = self._support(reply, case, ex, f, first_critical_reply=first_critical_reply)
         if not self._is_critical(case) and case.help_status != "missing" and ((fallback_only and case.consultation_active)
                 or (not case.context_complete and not case.context_question)):
@@ -709,6 +711,18 @@ class Agent1:
 
     def _is_critical(self, case: Case) -> bool:
         return case.priority.level == PriorityLevel.CRITICAL
+
+    def _brief_channels(self, case: Case, reply: Reply, intro: str) -> bool:
+        """Short emergency lines, only for numbers that have an approved KB document."""
+        channels = [(number, doc) for number in self.t["privacy_emergency_channels"]
+                    if (doc := self.kb.hotline(number))]
+        if not channels:
+            return False
+        reply.add(self.t[intro])
+        reply.add("\n".join(self.t["privacy_emergency_channels"][number] for number, _ in channels))
+        reply.kb_doc_ids.extend(doc.kb_doc_id for _, doc in channels if doc.kb_doc_id not in reply.kb_doc_ids)
+        case.hotlines_given = True
+        return True
 
     def _refresh_priority(self, case: Case) -> None:
         previous = case.priority
@@ -1017,6 +1031,9 @@ class Agent1:
             return
         note_unanswered(case)
         help_askable = self._note_help_unanswered(case)
+        if self._is_critical(case) and not case.emergency_notified:
+            case.emergency_notified = True  # became Critical outside a text turn, e.g. a button
+            self._brief_channels(case, reply, "emergency_now")
         if self._is_critical(case):
             # Same process as every level; only the pin is asked first (owner decision 2026-12-05).
             case.consultation_active = False
@@ -1058,6 +1075,9 @@ class Agent1:
             if not case.context_paused:
                 case.context_paused = True
                 reply.add(self.t["context_paused"])
+        if not self._is_critical(case) and not case.hotlines_given:
+            # Owner 2026-12-05 18:10: other levels get the numbers once, after the symptom questions.
+            self._brief_channels(case, reply, "emergency_after")
         if case.pending_people_confirmation is not None:
             self._ask_people_confirmation(case, reply)
             return

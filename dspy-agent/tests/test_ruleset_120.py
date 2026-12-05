@@ -322,7 +322,8 @@ def test_seizure_and_two_grandparents_survive_location_and_help_turns(extractor_
     first = a.handle('u', text='ตาชัก ยายติดเตียง ออกจากบ้านไม่ได้')
     case = a.store.load_case(first.case_id)
     assert case.priority.rule_id == 'C1'
-    assert first.kb_doc_ids == ['medical_seizure_first_aid']
+    # Owner 2026-12-05 18:10: Critical also gets the 1669/1784 lines at once, then the first aid.
+    assert first.kb_doc_ids == ['emergency_1669_how_to_call', 'emergency_1784_flood_report', 'medical_seizure_first_aid']
     assert first.pending_question == 'location'
     assert case.pending_people_confirmation.elderly == 2
     assert case.incident.affected_people.elderly is None

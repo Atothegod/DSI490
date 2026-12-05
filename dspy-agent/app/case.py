@@ -82,6 +82,7 @@ class Case(StrictModel):
     priority_facts: RiskFacts = Field(default_factory=RiskFacts)
     risk_fact_evidence: dict[str, str] = Field(default_factory=dict)
     emergency_notified: bool = False
+    hotlines_given: bool = False  # 1669/1784 lines already given in this case (any level)
     # Ruleset 1.2.0: medical downgrades wait for the reporter's confirmation {fact: quote}
     pending_downgrade: dict[str, str] = Field(default_factory=dict)
     pending_contact_name: list[str] | None = None
