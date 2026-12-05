@@ -42,7 +42,8 @@ docker compose up -d --build
 curl http://127.0.0.1:8010/health
 ```
 
-`/health` ตอบ 200 เมื่อฐานข้อมูลใช้ได้ และ 503 เมื่อเชื่อมต่อไม่ได้ ถ้า PostgreSQL restart ระบบจะเชื่อมต่อใหม่เองในคำขอถัดไป
+`/health` ตอบ 200 เมื่อฐานข้อมูลใช้ได้ และ 503 เมื่อเชื่อมต่อไม่ได้หรือ connection เต็ม (รอไม่เกิน 2 วินาที) ถ้า PostgreSQL restart ระบบจะเชื่อมต่อใหม่เองในคำขอถัดไป
+PostgreSQL ใช้ connection pool ตั้งค่าด้วย `DB_POOL_SIZE` (ค่าเริ่มต้น 5), `DB_POOL_TIMEOUT_SECONDS` (5) และ `DB_STATEMENT_TIMEOUT_MS` (10000)
 
 Compose ใช้ PostgreSQL พร้อม persistent volume จากนั้นตั้ง reverse proxy ของเซิร์ฟเวอร์ให้โดเมน HTTPS ชี้มายัง port 8010
 Webhook ที่ตั้งใน LINE Developers คือ:

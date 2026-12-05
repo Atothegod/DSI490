@@ -9,6 +9,7 @@ Pipeline อ่านผ่าน View pipeline_confirmed_cases (ไม่มี
 from __future__ import annotations
 
 import json
+import os
 import sqlite3
 import threading
 from contextlib import contextmanager
@@ -73,23 +74,46 @@ _CONTACTS = """SELECT k.case_id, k.version, k.first_name, k.last_name, k.phone_n
 
 
 class Store:
-    def __init__(self, url: str = "sqlite:///:memory:"):
+    def __init__(self, url: str = "sqlite:///:memory:", *, pool_size: int | None = None,
+                 pool_timeout: float | None = None, statement_timeout_ms: int | None = None,
+                 application_name: str = "dsi490-agent1"):
         self.lock = threading.RLock()
         self.url = url
+        self.application_name = application_name
         self.postgres = url.startswith(("postgresql://", "postgres://"))
-        self.db = self._connect()
-        with self.transaction() as c:
-            for sql in TABLES:
-                self._exec(c, sql)
-            self._add_missing_columns(c)
-            create = "CREATE OR REPLACE VIEW" if self.postgres else "CREATE VIEW IF NOT EXISTS"
-            self._exec(c, f"{create} pipeline_confirmed_cases AS {_LATEST}")
-            self._exec(c, f"{create} pipeline_case_contacts AS {_CONTACTS}")
-            self._exec(c, f"{create} pipeline_confirmed_cases_v2 AS {_LATEST_V2}")
-            self._exec(c, f"{create} pipeline_confirmed_cases_v3 AS {_LATEST_V3}")
-            if not self.postgres:
-                self._exec(c, "DROP VIEW IF EXISTS pipeline_confirmed_cases_v4")
-            self._exec(c, f"{create} pipeline_confirmed_cases_v4 AS {_LATEST_V4}")
+        self.pool = None
+        if self.postgres:
+            from psycopg_pool import ConnectionPool
+            self.statement_timeout_ms = int(statement_timeout_ms or os.getenv("DB_STATEMENT_TIMEOUT_MS", "10000"))
+            # check_connection pings each connection on checkout and replaces a dropped one,
+            # so a database restart costs at most the request in flight.
+            self.pool = ConnectionPool(
+                url, min_size=1, max_size=int(pool_size or os.getenv("DB_POOL_SIZE", "5")),
+                timeout=float(pool_timeout or os.getenv("DB_POOL_TIMEOUT_SECONDS", "5")),
+                kwargs={"connect_timeout": 5, "application_name": application_name},
+                configure=self._configure, check=ConnectionPool.check_connection, open=True)
+        else:
+            self.db = sqlite3.connect(url.removeprefix("sqlite:///"), check_same_thread=False)
+        try:
+            with self.transaction() as c:
+                for sql in TABLES:
+                    self._exec(c, sql)
+                self._add_missing_columns(c)
+                create = "CREATE OR REPLACE VIEW" if self.postgres else "CREATE VIEW IF NOT EXISTS"
+                self._exec(c, f"{create} pipeline_confirmed_cases AS {_LATEST}")
+                self._exec(c, f"{create} pipeline_case_contacts AS {_CONTACTS}")
+                self._exec(c, f"{create} pipeline_confirmed_cases_v2 AS {_LATEST_V2}")
+                self._exec(c, f"{create} pipeline_confirmed_cases_v3 AS {_LATEST_V3}")
+                if not self.postgres:
+                    self._exec(c, "DROP VIEW IF EXISTS pipeline_confirmed_cases_v4")
+                self._exec(c, f"{create} pipeline_confirmed_cases_v4 AS {_LATEST_V4}")
+        except Exception:
+            self.close()
+            raise
+
+    def _configure(self, conn) -> None:
+        conn.execute(f"SET statement_timeout = {self.statement_timeout_ms}")
+        conn.commit()
 
     def _add_missing_columns(self, c) -> None:
         for table, column, kind in _ADDED_COLUMNS:
@@ -100,44 +124,24 @@ class Store:
                 if column not in existing:
                     self._exec(c, f"ALTER TABLE {table} ADD COLUMN {column} {kind}")
 
-    def _connect(self):
-        if self.postgres:
-            import psycopg
-            return psycopg.connect(self.url, connect_timeout=5)
-        return sqlite3.connect(self.url.removeprefix("sqlite:///"), check_same_thread=False)
-
-    def _ensure_connection(self) -> None:
-        """PostgreSQL: check the connection before each transaction and reconnect a
-        dropped one, so a database restart costs at most the request in flight.
-        (An in-memory SQLite database cannot be reconnected without losing it.)"""
-        if not self.postgres:
-            return
-        import psycopg
-        if not self.db.closed and not self.db.broken:
-            try:
-                self.db.execute("SELECT 1")
-                self.db.commit()
-                return
-            except psycopg.Error:
-                pass
+    def ping(self, timeout: float = 2.0) -> bool:
         try:
-            self.db.close()
-        except psycopg.Error:
-            pass
-        self.db = self._connect()
-
-    def ping(self) -> bool:
-        try:
-            with self.transaction() as c:
+            with self.transaction(timeout=timeout) as c:
                 self._exec(c, "SELECT 1").fetchone()
             return True
         except Exception:
             return False
 
     @contextmanager
-    def transaction(self):
+    def transaction(self, timeout: float | None = None):
+        if self.postgres:
+            # One pooled connection per transaction: commit on success, roll back on
+            # error, and always return it to the pool (a broken one is discarded).
+            with self.pool.connection(timeout=timeout) as conn:
+                with conn.cursor() as c:
+                    yield c
+            return
         with self.lock:
-            self._ensure_connection()
             c = self.db.cursor()
             try:
                 yield c
@@ -152,7 +156,10 @@ class Store:
         return c.execute(sql.replace("?", "%s") if self.postgres else sql, args)
 
     def close(self):
-        self.db.close()
+        if self.pool is not None:
+            self.pool.close()
+        else:
+            self.db.close()
 
     # ---- users -------------------------------------------------------------
 
@@ -186,6 +193,8 @@ class Store:
 
     def new_case(self, user_ref: str) -> Case:
         with self.transaction() as c:
+            if self.postgres:  # pooled connections run in parallel: serialize numbering
+                self._exec(c, "SELECT pg_advisory_xact_lock(490001)")
             seq = self._exec(c, "SELECT COALESCE(MAX(seq), 0) + 1 FROM cases").fetchone()[0]
             case = Case(case_id=f"INC-{seq:06d}", user_ref=user_ref)
             self._write_case(c, case, seq=seq)
