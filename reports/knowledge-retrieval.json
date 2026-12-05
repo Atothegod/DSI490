@@ -1,0 +1,3053 @@
+{
+  "summary": {
+    "documents": 69,
+    "queries": 298,
+    "top1": 273,
+    "top3": 292,
+    "no_hits": 3,
+    "approved_documents": 0
+  },
+  "queries": [
+    {
+      "query": "น้ำจะท่วมต้องเตรียมตัวยังไง",
+      "expected_doc": "safety_prepare_before_flood",
+      "actual": [
+        "safety_prepare_before_flood",
+        "mental_stay_calm_4_steps"
+      ],
+      "top1": true,
+      "top3": true
+    },
+    {
+      "query": "มีประกาศเตือนน้ำท่วมควรทำอะไรก่อน",
+      "expected_doc": "safety_prepare_before_flood",
+      "actual": [
+        "safety_prepare_before_flood"
+      ],
+      "top1": true,
+      "top3": true
+    },
+    {
+      "query": "เตรียมบ้านก่อนน้ำมายังไงดี",
+      "expected_doc": "safety_prepare_before_flood",
+      "actual": [
+        "safety_prepare_before_flood"
+      ],
+      "top1": true,
+      "top3": true
+    },
+    {
+      "query": "ฝนตกหนักหลายวันกลัวน้ำท่วมต้องทำไง",
+      "expected_doc": "safety_prepare_before_flood",
+      "actual": [
+        "mental_breathing_relaxation",
+        "mental_normal_stress_reactions",
+        "mental_children_emotional_support"
+      ],
+      "top1": false,
+      "top3": false
+    },
+    {
+      "query": "กระเป๋าฉุกเฉินต้องมีอะไรบ้าง",
+      "expected_doc": "safety_emergency_bag",
+      "actual": [
+        "safety_emergency_bag",
+        "safety_stay_home_during_flood",
+        "safety_evacuation"
+      ],
+      "top1": true,
+      "top3": true
+    },
+    {
+      "query": "ถุงยังชีพต้องเตรียมอะไร",
+      "expected_doc": "safety_emergency_bag",
+      "actual": [
+        "safety_emergency_bag",
+        "basic_donated_food_check"
+      ],
+      "top1": true,
+      "top3": true
+    },
+    {
+      "query": "ต้องอพยพควรเอาอะไรไปด้วย",
+      "expected_doc": "safety_emergency_bag",
+      "actual": [
+        "safety_evacuation",
+        "safety_emergency_bag",
+        "basic_shelter_kitchen_hygiene"
+      ],
+      "top1": false,
+      "top3": true
+    },
+    {
+      "query": "เตรียมน้ำดื่มกี่ลิตรต่อคน",
+      "expected_doc": "safety_emergency_bag",
+      "actual": [
+        "basic_drinking_water_safe",
+        "basic_water_disinfection_methods",
+        "safety_emergency_bag"
+      ],
+      "top1": false,
+      "top3": true
+    },
+    {
+      "query": "น้ำท่วมบ้านแล้วต้องทำยังไง",
+      "expected_doc": "safety_stay_home_during_flood",
+      "actual": [
+        "safety_stay_home_during_flood"
+      ],
+      "top1": true,
+      "top3": true
+    },
+    {
+      "query": "น้ำเข้าบ้านแล้วควรทำอะไรก่อน",
+      "expected_doc": "safety_stay_home_during_flood",
+      "actual": [
+        "safety_return_home_after_flood",
+        "safety_stay_home_during_flood",
+        "safety_venomous_animals"
+      ],
+      "top1": false,
+      "top3": true
+    },
+    {
+      "query": "อยู่บ้านตอนน้ำท่วมต้องระวังอะไร",
+      "expected_doc": "safety_stay_home_during_flood",
+      "actual": [
+        "safety_stay_home_during_flood",
+        "safety_elderly_bedridden"
+      ],
+      "top1": true,
+      "top3": true
+    },
+    {
+      "query": "น้ำท่วมชั้นล่างอยู่ชั้นสองได้ไหม",
+      "expected_doc": "safety_stay_home_during_flood",
+      "actual": [
+        "safety_stay_home_during_flood",
+        "safety_trapped_in_building"
+      ],
+      "top1": true,
+      "top3": true
+    },
+    {
+      "query": "ต้องอพยพหนีน้ำท่วมทำยังไง",
+      "expected_doc": "safety_evacuation",
+      "actual": [
+        "safety_evacuation",
+        "safety_emergency_bag",
+        "safety_elderly_bedridden"
+      ],
+      "top1": true,
+      "top3": true
+    },
+    {
+      "query": "เขาประกาศให้อพยพต้องไปเลยไหม",
+      "expected_doc": "safety_evacuation",
+      "actual": [
+        "safety_evacuation",
+        "safety_elderly_bedridden"
+      ],
+      "top1": true,
+      "top3": true
+    },
+    {
+      "query": "ก่อนออกจากบ้านหนีน้ำต้องทำอะไร",
+      "expected_doc": "safety_evacuation",
+      "actual": [
+        "safety_evacuation",
+        "safety_trapped_in_building",
+        "safety_stay_home_during_flood"
+      ],
+      "top1": true,
+      "top3": true
+    },
+    {
+      "query": "อพยพเส้นทางไหนปลอดภัย",
+      "expected_doc": "safety_evacuation",
+      "actual": [
+        "safety_evacuation",
+        "emergency_trapped_people_rescue_request",
+        "safety_emergency_bag"
+      ],
+      "top1": true,
+      "top3": true
+    },
+    {
+      "query": "จำเป็นต้องเดินลุยน้ำท่วมต้องระวังอะไร",
+      "expected_doc": "safety_walking_in_floodwater",
+      "actual": [
+        "safety_walking_in_floodwater",
+        "safety_electric_leak_outdoor"
+      ],
+      "top1": true,
+      "top3": true
+    },
+    {
+      "query": "เดินลุยน้ำท่วมอันตรายไหม",
+      "expected_doc": "safety_walking_in_floodwater",
+      "actual": [
+        "safety_walking_in_floodwater",
+        "safety_electric_leak_outdoor",
+        "medical_emergency_danger_signs"
+      ],
+      "top1": true,
+      "top3": true
+    },
+    {
+      "query": "ลุยน้ำท่วมต้องใส่อะไร",
+      "expected_doc": "safety_walking_in_floodwater",
+      "actual": [
+        "safety_walking_in_floodwater",
+        "basic_emergency_toilet"
+      ],
+      "top1": true,
+      "top3": true
+    },
+    {
+      "query": "เดินลุยน้ำตอนกลางคืนได้ไหม",
+      "expected_doc": "safety_walking_in_floodwater",
+      "actual": [
+        "safety_walking_in_floodwater",
+        "medical_bruise_sprain_minor_injury",
+        "safety_electric_leak_outdoor"
+      ],
+      "top1": true,
+      "top3": true
+    },
+    {
+      "query": "น้ำไหลแรงเดินข้ามได้ไหม",
+      "expected_doc": "safety_fast_flowing_water_driving",
+      "actual": [
+        "safety_fast_flowing_water_driving"
+      ],
+      "top1": true,
+      "top3": true
+    },
+    {
+      "query": "ขับรถฝ่าน้ำท่วมได้ไหม",
+      "expected_doc": "safety_fast_flowing_water_driving",
+      "actual": [
+        "safety_fast_flowing_water_driving",
+        "safety_drowning_prevention"
+      ],
+      "top1": true,
+      "top3": true
+    },
+    {
+      "query": "น้ำท่วมถนนขับผ่านได้หรือเปล่า",
+      "expected_doc": "safety_fast_flowing_water_driving",
+      "actual": [
+        "safety_fast_flowing_water_driving"
+      ],
+      "top1": true,
+      "top3": true
+    },
+    {
+      "query": "รถติดอยู่กลางน้ำท่วมทำยังไง",
+      "expected_doc": "safety_fast_flowing_water_driving",
+      "actual": [
+        "safety_fast_flowing_water_driving",
+        "emergency_trapped_people_rescue_request",
+        "safety_trapped_in_building"
+      ],
+      "top1": true,
+      "top3": true
+    },
+    {
+      "query": "น้ำป่าไหลหลากต้องทำอย่างไร",
+      "expected_doc": "safety_fast_flowing_water_driving",
+      "actual": [
+        "safety_fast_flowing_water_driving",
+        "emergency_1784_flood_report"
+      ],
+      "top1": true,
+      "top3": true
+    },
+    {
+      "query": "ป้องกันจมน้ำตอนน้ำท่วมยังไง",
+      "expected_doc": "safety_drowning_prevention",
+      "actual": [
+        "safety_drowning_prevention",
+        "safety_cleaning_house_after_flood",
+        "safety_electric_system_after_flood"
+      ],
+      "top1": true,
+      "top3": true
+    },
+    {
+      "query": "น้ำท่วมเล่นน้ำได้ไหม",
+      "expected_doc": "safety_drowning_prevention",
+      "actual": [
+        "safety_drowning_prevention",
+        "safety_children_in_flood"
+      ],
+      "top1": true,
+      "top3": true
+    },
+    {
+      "query": "ออกไปหาปลาตอนน้ำท่วมอันตรายไหม",
+      "expected_doc": "safety_drowning_prevention",
+      "actual": [
+        "safety_drowning_prevention",
+        "safety_generator_carbon_monoxide",
+        "medical_diarrhea_food_poisoning"
+      ],
+      "top1": true,
+      "top3": true
+    },
+    {
+      "query": "นั่งเรือตอนน้ำท่วมต้องเตรียมอะไร",
+      "expected_doc": "safety_drowning_prevention",
+      "actual": [
+        "emergency_1784_flood_report",
+        "safety_drowning_prevention"
+      ],
+      "top1": false,
+      "top3": true
+    },
+    {
+      "query": "น้ำท่วมบ้านต้องตัดไฟไหม",
+      "expected_doc": "safety_electricity_inside_home",
+      "actual": [
+        "safety_electricity_inside_home",
+        "safety_stay_home_during_flood",
+        "safety_evacuation"
+      ],
+      "top1": true,
+      "top3": true
+    },
+    {
+      "query": "น้ำเข้าบ้านต้องสับเบรกเกอร์ไหม",
+      "expected_doc": "safety_electricity_inside_home",
+      "actual": [
+        "safety_electricity_inside_home",
+        "safety_return_home_after_flood",
+        "safety_stay_home_during_flood"
+      ],
+      "top1": true,
+      "top3": true
+    },
+    {
+      "query": "น้ำท่วมถึงปลั๊กไฟทำยังไง",
+      "expected_doc": "safety_electricity_inside_home",
+      "actual": [
+        "safety_electricity_inside_home",
+        "safety_electric_system_after_flood"
+      ],
+      "top1": true,
+      "top3": true
+    },
+    {
+      "query": "บ้านสองชั้นน้ำท่วมชั้นล่างใช้ไฟชั้นบนได้ไหม",
+      "expected_doc": "safety_electricity_inside_home",
+      "actual": [
+        "safety_stay_home_during_flood",
+        "safety_electricity_inside_home"
+      ],
+      "top1": false,
+      "top3": true
+    },
+    {
+      "query": "ปลั๊กจมน้ำใช้ต่อได้ไหม",
+      "expected_doc": "safety_electricity_inside_home",
+      "actual": [
+        "safety_electricity_inside_home",
+        "safety_electric_system_after_flood",
+        "safety_drowning_prevention"
+      ],
+      "top1": true,
+      "top3": true
+    },
+    {
+      "query": "ไฟฟ้ารั่วตอนน้ำท่วมรู้ได้ยังไง",
+      "expected_doc": "safety_electric_leak_outdoor",
+      "actual": [
+        "safety_electric_leak_outdoor",
+        "emergency_electric_hazard_report",
+        "safety_electricity_inside_home"
+      ],
+      "top1": true,
+      "top3": true
+    },
+    {
+      "query": "เดินลุยน้ำแล้วรู้สึกชาๆ ต้องทำไง",
+      "expected_doc": "safety_electric_leak_outdoor",
+      "actual": [
+        "safety_electric_leak_outdoor",
+        "safety_walking_in_floodwater"
+      ],
+      "top1": true,
+      "top3": true
+    },
+    {
+      "query": "เจอสายไฟขาดตกน้ำแจ้งใคร",
+      "expected_doc": "safety_electric_leak_outdoor",
+      "actual": [
+        "emergency_electric_hazard_report",
+        "safety_electric_leak_outdoor",
+        "emergency_drowning_person_response"
+      ],
+      "top1": false,
+      "top3": true
+    },
+    {
+      "query": "เสาไฟฟ้าล้มในน้ำท่วมทำยังไง",
+      "expected_doc": "safety_electric_leak_outdoor",
+      "actual": [
+        "safety_electric_leak_outdoor",
+        "emergency_electric_hazard_report",
+        "safety_electricity_inside_home"
+      ],
+      "top1": true,
+      "top3": true
+    },
+    {
+      "query": "ต้องอยู่ห่างเสาไฟกี่เมตร",
+      "expected_doc": "safety_electric_leak_outdoor",
+      "actual": [
+        "safety_electric_leak_outdoor",
+        "emergency_electric_hazard_report"
+      ],
+      "top1": true,
+      "top3": true
+    },
+    {
+      "query": "เจอคนโดนไฟดูดช่วยยังไง",
+      "expected_doc": "safety_help_electric_shock_victim",
+      "actual": [
+        "safety_help_electric_shock_victim",
+        "safety_electric_leak_outdoor"
+      ],
+      "top1": true,
+      "top3": true
+    },
+    {
+      "query": "คนถูกไฟช็อตในน้ำท่วมต้องทำไง",
+      "expected_doc": "safety_help_electric_shock_victim",
+      "actual": [
+        "safety_help_electric_shock_victim"
+      ],
+      "top1": true,
+      "top3": true
+    },
+    {
+      "query": "แตะตัวคนโดนไฟดูดได้ไหม",
+      "expected_doc": "safety_help_electric_shock_victim",
+      "actual": [
+        "safety_help_electric_shock_victim",
+        "safety_electric_leak_outdoor"
+      ],
+      "top1": true,
+      "top3": true
+    },
+    {
+      "query": "ไฟดูดหมดสติปฐมพยาบาลยังไง",
+      "expected_doc": "safety_help_electric_shock_victim",
+      "actual": [
+        "safety_help_electric_shock_victim",
+        "medical_emergency_danger_signs",
+        "medical_snakebite_first_aid"
+      ],
+      "top1": true,
+      "top3": true
+    },
+    {
+      "query": "น้ำท่วมกลัวงูเข้าบ้านทำยังไง",
+      "expected_doc": "safety_venomous_animals",
+      "actual": [
+        "safety_venomous_animals",
+        "safety_return_home_after_flood",
+        "safety_stay_home_during_flood"
+      ],
+      "top1": true,
+      "top3": true
+    },
+    {
+      "query": "ป้องกันตะขาบแมงป่องตอนน้ำท่วม",
+      "expected_doc": "safety_venomous_animals",
+      "actual": [
+        "safety_venomous_animals",
+        "medical_insect_sting_centipede"
+      ],
+      "top1": true,
+      "top3": true
+    },
+    {
+      "query": "งูหนีน้ำเข้าบ้านต้องทำไง",
+      "expected_doc": "safety_venomous_animals",
+      "actual": [
+        "safety_venomous_animals",
+        "safety_stay_home_during_flood",
+        "safety_return_home_after_flood"
+      ],
+      "top1": true,
+      "top3": true
+    },
+    {
+      "query": "ลุยน้ำกลัวงูกัดป้องกันยังไง",
+      "expected_doc": "safety_venomous_animals",
+      "actual": [
+        "safety_venomous_animals",
+        "medical_snakebite_first_aid",
+        "mental_stay_calm_4_steps"
+      ],
+      "top1": true,
+      "top3": true
+    },
+    {
+      "query": "ดูแลลูกตอนน้ำท่วมยังไง",
+      "expected_doc": "safety_children_in_flood",
+      "actual": [],
+      "top1": false,
+      "top3": false
+    },
+    {
+      "query": "เด็กเล่นน้ำท่วมได้ไหม",
+      "expected_doc": "safety_children_in_flood",
+      "actual": [
+        "safety_children_in_flood",
+        "safety_drowning_prevention",
+        "mental_children_emotional_support"
+      ],
+      "top1": true,
+      "top3": true
+    },
+    {
+      "query": "ลูกไปโดนน้ำท่วมมาต้องทำยังไง",
+      "expected_doc": "safety_children_in_flood",
+      "actual": [
+        "safety_children_in_flood"
+      ],
+      "top1": true,
+      "top3": true
+    },
+    {
+      "query": "ของเล่นจมน้ำท่วมใช้ต่อได้ไหม",
+      "expected_doc": "safety_children_in_flood",
+      "actual": [
+        "safety_children_in_flood",
+        "safety_drowning_prevention",
+        "basic_food_touched_floodwater"
+      ],
+      "top1": true,
+      "top3": true
+    },
+    {
+      "query": "ที่บ้านมีผู้ป่วยติดเตียงน้ำท่วมต้องทำยังไง",
+      "expected_doc": "safety_elderly_bedridden",
+      "actual": [
+        "safety_elderly_bedridden",
+        "emergency_1330_healthcare_access",
+        "emergency_trapped_people_rescue_request"
+      ],
+      "top1": true,
+      "top3": true
+    },
+    {
+      "query": "ดูแลคนแก่ตอนน้ำท่วมยังไง",
+      "expected_doc": "safety_elderly_bedridden",
+      "actual": [
+        "safety_elderly_bedridden"
+      ],
+      "top1": true,
+      "top3": true
+    },
+    {
+      "query": "ยายเดินไม่ได้น้ำกำลังขึ้นขอให้ใครช่วยย้าย",
+      "expected_doc": "safety_elderly_bedridden",
+      "actual": [
+        "safety_elderly_bedridden",
+        "emergency_1330_healthcare_access"
+      ],
+      "top1": true,
+      "top3": true
+    },
+    {
+      "query": "ผู้พิการอพยพไม่ได้ต้องแจ้งที่ไหน",
+      "expected_doc": "safety_elderly_bedridden",
+      "actual": [
+        "safety_elderly_bedridden",
+        "emergency_1784_flood_report",
+        "safety_evacuation"
+      ],
+      "top1": true,
+      "top3": true
+    },
+    {
+      "query": "น้ำลดแล้วกลับเข้าบ้านต้องระวังอะไร",
+      "expected_doc": "safety_return_home_after_flood",
+      "actual": [
+        "safety_return_home_after_flood",
+        "safety_stay_home_during_flood",
+        "safety_venomous_animals"
+      ],
+      "top1": true,
+      "top3": true
+    },
+    {
+      "query": "กลับบ้านหลังน้ำท่วมต้องทำอะไรก่อน",
+      "expected_doc": "safety_return_home_after_flood",
+      "actual": [
+        "safety_return_home_after_flood",
+        "safety_prepare_before_flood"
+      ],
+      "top1": true,
+      "top3": true
+    },
+    {
+      "query": "น้ำลดแล้วเปิดไฟได้เลยไหม",
+      "expected_doc": "safety_return_home_after_flood",
+      "actual": [
+        "safety_electric_system_after_flood",
+        "safety_return_home_after_flood"
+      ],
+      "top1": false,
+      "top3": true
+    },
+    {
+      "query": "เข้าบ้านหลังน้ำลดต้องใส่อะไร",
+      "expected_doc": "safety_return_home_after_flood",
+      "actual": [
+        "safety_return_home_after_flood",
+        "safety_venomous_animals",
+        "safety_stay_home_during_flood"
+      ],
+      "top1": true,
+      "top3": true
+    },
+    {
+      "query": "น้ำลดแล้วเปิดเบรกเกอร์ได้เลยไหม",
+      "expected_doc": "safety_electric_system_after_flood",
+      "actual": [
+        "safety_electricity_inside_home",
+        "safety_electric_system_after_flood"
+      ],
+      "top1": false,
+      "top3": true
+    },
+    {
+      "query": "ตู้เย็นจมน้ำใช้ต่อได้ไหม",
+      "expected_doc": "safety_electric_system_after_flood",
+      "actual": [
+        "safety_electric_system_after_flood",
+        "basic_fridge_food_power_outage",
+        "safety_drowning_prevention"
+      ],
+      "top1": true,
+      "top3": true
+    },
+    {
+      "query": "เครื่องใช้ไฟฟ้าแช่น้ำท่วมต้องทำยังไง",
+      "expected_doc": "safety_electric_system_after_flood",
+      "actual": [
+        "safety_electric_system_after_flood",
+        "safety_electricity_inside_home",
+        "safety_electric_leak_outdoor"
+      ],
+      "top1": true,
+      "top3": true
+    },
+    {
+      "query": "ปลั๊กไฟเคยจมน้ำใช้ได้ไหม",
+      "expected_doc": "safety_electric_system_after_flood",
+      "actual": [
+        "safety_electricity_inside_home",
+        "safety_electric_system_after_flood",
+        "safety_drowning_prevention"
+      ],
+      "top1": false,
+      "top3": true
+    },
+    {
+      "query": "ล้างบ้านหลังน้ำท่วมยังไง",
+      "expected_doc": "safety_cleaning_house_after_flood",
+      "actual": [
+        "safety_cleaning_house_after_flood"
+      ],
+      "top1": true,
+      "top3": true
+    },
+    {
+      "query": "น้ำลดแล้วทำความสะอาดบ้านใช้อะไร",
+      "expected_doc": "safety_cleaning_house_after_flood",
+      "actual": [
+        "safety_cleaning_house_after_flood",
+        "basic_handwashing_hygiene",
+        "safety_venomous_animals"
+      ],
+      "top1": true,
+      "top3": true
+    },
+    {
+      "query": "เชื้อราขึ้นหลังน้ำท่วมทำยังไง",
+      "expected_doc": "safety_cleaning_house_after_flood",
+      "actual": [
+        "safety_cleaning_house_after_flood"
+      ],
+      "top1": true,
+      "top3": true
+    },
+    {
+      "query": "ที่นอนจมน้ำท่วมต้องทิ้งไหม",
+      "expected_doc": "safety_cleaning_house_after_flood",
+      "actual": [
+        "safety_cleaning_house_after_flood",
+        "basic_waste_management",
+        "basic_food_touched_floodwater"
+      ],
+      "top1": true,
+      "top3": true
+    },
+    {
+      "query": "ล้างบ้านหลังน้ำลดต้องใส่อะไร",
+      "expected_doc": "safety_cleaning_house_after_flood",
+      "actual": [
+        "safety_cleaning_house_after_flood",
+        "safety_return_home_after_flood"
+      ],
+      "top1": true,
+      "top3": true
+    },
+    {
+      "query": "ใช้เครื่องปั่นไฟในบ้านตอนน้ำท่วมได้ไหม",
+      "expected_doc": "safety_generator_carbon_monoxide",
+      "actual": [
+        "safety_generator_carbon_monoxide"
+      ],
+      "top1": true,
+      "top3": true
+    },
+    {
+      "query": "ไฟดับจุดเตาถ่านในบ้านอันตรายไหม",
+      "expected_doc": "safety_generator_carbon_monoxide",
+      "actual": [
+        "safety_generator_carbon_monoxide",
+        "medical_chronic_disease_care",
+        "basic_fridge_food_power_outage"
+      ],
+      "top1": true,
+      "top3": true
+    },
+    {
+      "query": "เครื่องปั่นไฟวางตรงไหนปลอดภัย",
+      "expected_doc": "safety_generator_carbon_monoxide",
+      "actual": [
+        "safety_generator_carbon_monoxide"
+      ],
+      "top1": true,
+      "top3": true
+    },
+    {
+      "query": "ใช้เครื่องสูบน้ำเครื่องยนต์ในบ้านอันตรายไหม",
+      "expected_doc": "safety_generator_carbon_monoxide",
+      "actual": [
+        "safety_generator_carbon_monoxide"
+      ],
+      "top1": true,
+      "top3": true
+    },
+    {
+      "query": "ติดอยู่ในบ้านน้ำท่วมออกไม่ได้ทำยังไง",
+      "expected_doc": "safety_trapped_in_building",
+      "actual": [
+        "safety_trapped_in_building",
+        "safety_stay_home_during_flood",
+        "emergency_trapped_people_rescue_request"
+      ],
+      "top1": true,
+      "top3": true
+    },
+    {
+      "query": "น้ำขึ้นสูงติดอยู่ชั้นสองต้องทำไง",
+      "expected_doc": "safety_trapped_in_building",
+      "actual": [
+        "safety_trapped_in_building",
+        "emergency_trapped_people_rescue_request",
+        "safety_stay_home_during_flood"
+      ],
+      "top1": true,
+      "top3": true
+    },
+    {
+      "query": "ต้องขึ้นหลังคาไหมถ้าน้ำท่วมสูง",
+      "expected_doc": "safety_trapped_in_building",
+      "actual": [
+        "safety_trapped_in_building",
+        "emergency_trapped_people_rescue_request"
+      ],
+      "top1": true,
+      "top3": true
+    },
+    {
+      "query": "ติดน้ำท่วมอยู่ในตึกขอความช่วยเหลือยังไง",
+      "expected_doc": "safety_trapped_in_building",
+      "actual": [
+        "safety_trapped_in_building",
+        "emergency_1784_flood_report",
+        "emergency_1784_line_report"
+      ],
+      "top1": true,
+      "top3": true
+    },
+    {
+      "query": "ไม่มีน้ำดื่มสะอาดทำยังไง",
+      "expected_doc": "basic_drinking_water_safe",
+      "actual": [
+        "basic_drinking_water_safe",
+        "basic_water_disinfection_methods",
+        "basic_handwashing_hygiene"
+      ],
+      "top1": true,
+      "top3": true
+    },
+    {
+      "query": "น้ำท่วมดื่มน้ำประปาได้ไหม",
+      "expected_doc": "basic_drinking_water_safe",
+      "actual": [
+        "basic_drinking_water_safe",
+        "basic_water_for_washing_alum"
+      ],
+      "top1": true,
+      "top3": true
+    },
+    {
+      "query": "เอาน้ำท่วมมาต้มดื่มได้ไหม",
+      "expected_doc": "basic_drinking_water_safe",
+      "actual": [
+        "basic_drinking_water_safe"
+      ],
+      "top1": true,
+      "top3": true
+    },
+    {
+      "query": "น้ำดื่มหมดขอได้ที่ไหน",
+      "expected_doc": "basic_drinking_water_safe",
+      "actual": [
+        "basic_drinking_water_safe",
+        "basic_water_disinfection_methods"
+      ],
+      "top1": true,
+      "top3": true
+    },
+    {
+      "query": "ใช้น้ำอะไรชงนมลูกตอนน้ำท่วม",
+      "expected_doc": "basic_drinking_water_safe",
+      "actual": [
+        "basic_infant_feeding",
+        "basic_drinking_water_safe"
+      ],
+      "top1": false,
+      "top3": true
+    },
+    {
+      "query": "ต้มน้ำกี่นาทีถึงดื่มได้",
+      "expected_doc": "basic_water_disinfection_methods",
+      "actual": [
+        "basic_water_disinfection_methods",
+        "basic_drinking_water_safe"
+      ],
+      "top1": true,
+      "top3": true
+    },
+    {
+      "query": "ไม่มีแก๊สต้มน้ำทำน้ำดื่มยังไง",
+      "expected_doc": "basic_water_disinfection_methods",
+      "actual": [
+        "basic_water_disinfection_methods",
+        "basic_drinking_water_safe"
+      ],
+      "top1": true,
+      "top3": true
+    },
+    {
+      "query": "หยดทิพย์ใช้ยังไง",
+      "expected_doc": "basic_water_disinfection_methods",
+      "actual": [
+        "basic_water_disinfection_methods",
+        "basic_water_for_washing_alum"
+      ],
+      "top1": true,
+      "top3": true
+    },
+    {
+      "query": "ใช้คลอรีนฆ่าเชื้อน้ำดื่มกี่หยด",
+      "expected_doc": "basic_water_disinfection_methods",
+      "actual": [
+        "basic_water_disinfection_methods",
+        "basic_drinking_water_safe",
+        "safety_cleaning_house_after_flood"
+      ],
+      "top1": true,
+      "top3": true
+    },
+    {
+      "query": "น้ำขุ่นทำให้ดื่มได้ยังไง",
+      "expected_doc": "basic_water_disinfection_methods",
+      "actual": [
+        "basic_water_disinfection_methods",
+        "basic_drinking_water_safe"
+      ],
+      "top1": true,
+      "top3": true
+    },
+    {
+      "query": "น้ำประปาไม่ไหลเอาน้ำอะไรอาบ",
+      "expected_doc": "basic_water_for_washing_alum",
+      "actual": [
+        "basic_water_for_washing_alum",
+        "basic_drinking_water_safe"
+      ],
+      "top1": true,
+      "top3": true
+    },
+    {
+      "query": "ใช้สารส้มทำน้ำใสยังไง",
+      "expected_doc": "basic_water_for_washing_alum",
+      "actual": [
+        "basic_water_for_washing_alum"
+      ],
+      "top1": true,
+      "top3": true
+    },
+    {
+      "query": "เอาน้ำท่วมมาอาบได้ไหม",
+      "expected_doc": "basic_water_for_washing_alum",
+      "actual": [
+        "basic_water_for_washing_alum"
+      ],
+      "top1": true,
+      "top3": true
+    },
+    {
+      "query": "ทำน้ำใช้เองตอนน้ำท่วมยังไง",
+      "expected_doc": "basic_water_for_washing_alum",
+      "actual": [
+        "basic_water_for_washing_alum",
+        "basic_water_disinfection_methods"
+      ],
+      "top1": true,
+      "top3": true
+    },
+    {
+      "query": "น้ำท่วมกินอาหารยังไงให้ปลอดภัย",
+      "expected_doc": "basic_food_safety_during_flood",
+      "actual": [
+        "basic_food_safety_during_flood",
+        "basic_shelter_kitchen_hygiene",
+        "basic_fridge_food_power_outage"
+      ],
+      "top1": true,
+      "top3": true
+    },
+    {
+      "query": "ข้าวกล่องแจกมาเก็บไว้กินได้นานแค่ไหน",
+      "expected_doc": "basic_food_safety_during_flood",
+      "actual": [
+        "basic_food_safety_during_flood",
+        "basic_donated_food_check"
+      ],
+      "top1": true,
+      "top3": true
+    },
+    {
+      "query": "อาหารค้างคืนตอนน้ำท่วมกินได้ไหม",
+      "expected_doc": "basic_food_safety_during_flood",
+      "actual": [
+        "basic_food_safety_during_flood",
+        "basic_donated_food_check",
+        "basic_shelter_kitchen_hygiene"
+      ],
+      "top1": true,
+      "top3": true
+    },
+    {
+      "query": "กินอะไรได้บ้างช่วงน้ำท่วม",
+      "expected_doc": "basic_food_safety_during_flood",
+      "actual": [],
+      "top1": false,
+      "top3": false
+    },
+    {
+      "query": "อาหารกระป๋องจมน้ำท่วมกินได้ไหม",
+      "expected_doc": "basic_food_touched_floodwater",
+      "actual": [
+        "basic_food_touched_floodwater",
+        "basic_donated_food_check",
+        "basic_infant_feeding"
+      ],
+      "top1": true,
+      "top3": true
+    },
+    {
+      "query": "ข้าวสารโดนน้ำท่วมกินได้หรือเปล่า",
+      "expected_doc": "basic_food_touched_floodwater",
+      "actual": [
+        "basic_food_touched_floodwater"
+      ],
+      "top1": true,
+      "top3": true
+    },
+    {
+      "query": "ของในครัวโดนน้ำท่วมต้องทิ้งอะไรบ้าง",
+      "expected_doc": "basic_food_touched_floodwater",
+      "actual": [
+        "basic_food_touched_floodwater"
+      ],
+      "top1": true,
+      "top3": true
+    },
+    {
+      "query": "นมกล่องแช่น้ำท่วมดื่มได้ไหม",
+      "expected_doc": "basic_food_touched_floodwater",
+      "actual": [
+        "basic_infant_feeding",
+        "basic_food_touched_floodwater",
+        "medical_diarrhea_food_poisoning"
+      ],
+      "top1": false,
+      "top3": true
+    },
+    {
+      "query": "จานชามจมน้ำล้างยังไง",
+      "expected_doc": "basic_food_touched_floodwater",
+      "actual": [
+        "basic_food_touched_floodwater",
+        "safety_cleaning_house_after_flood",
+        "safety_drowning_prevention"
+      ],
+      "top1": true,
+      "top3": true
+    },
+    {
+      "query": "ไฟดับของในตู้เย็นอยู่ได้กี่ชั่วโมง",
+      "expected_doc": "basic_fridge_food_power_outage",
+      "actual": [
+        "basic_fridge_food_power_outage",
+        "medical_chronic_disease_care",
+        "safety_generator_carbon_monoxide"
+      ],
+      "top1": true,
+      "top3": true
+    },
+    {
+      "query": "ไฟดับทั้งวันเนื้อในตู้เย็นกินได้ไหม",
+      "expected_doc": "basic_fridge_food_power_outage",
+      "actual": [
+        "basic_fridge_food_power_outage",
+        "medical_chronic_disease_care",
+        "safety_generator_carbon_monoxide"
+      ],
+      "top1": true,
+      "top3": true
+    },
+    {
+      "query": "ของแช่แข็งละลายแล้วแช่ใหม่ได้ไหม",
+      "expected_doc": "basic_fridge_food_power_outage",
+      "actual": [
+        "basic_fridge_food_power_outage"
+      ],
+      "top1": true,
+      "top3": true
+    },
+    {
+      "query": "ไฟดับนมในตู้เย็นยังกินได้ไหม",
+      "expected_doc": "basic_fridge_food_power_outage",
+      "actual": [
+        "basic_fridge_food_power_outage",
+        "safety_generator_carbon_monoxide",
+        "medical_chronic_disease_care"
+      ],
+      "top1": true,
+      "top3": true
+    },
+    {
+      "query": "ของบริจาคต้องตรวจอะไรก่อนกิน",
+      "expected_doc": "basic_donated_food_check",
+      "actual": [
+        "basic_donated_food_check",
+        "basic_food_safety_during_flood"
+      ],
+      "top1": true,
+      "top3": true
+    },
+    {
+      "query": "ข้าวกล่องแจกกินได้เลยไหม",
+      "expected_doc": "basic_donated_food_check",
+      "actual": [
+        "basic_donated_food_check",
+        "basic_food_safety_during_flood"
+      ],
+      "top1": true,
+      "top3": true
+    },
+    {
+      "query": "ปลากระป๋องในถุงยังชีพบุบกินได้ไหม",
+      "expected_doc": "basic_donated_food_check",
+      "actual": [
+        "basic_donated_food_check",
+        "safety_emergency_bag",
+        "basic_food_touched_floodwater"
+      ],
+      "top1": true,
+      "top3": true
+    },
+    {
+      "query": "อาหารแจกหมดอายุทำยังไง",
+      "expected_doc": "basic_donated_food_check",
+      "actual": [
+        "basic_donated_food_check",
+        "basic_shelter_kitchen_hygiene",
+        "basic_food_touched_floodwater"
+      ],
+      "top1": true,
+      "top3": true
+    },
+    {
+      "query": "น้ำท่วมส้วมใช้ไม่ได้ถ่ายที่ไหน",
+      "expected_doc": "basic_emergency_toilet",
+      "actual": [
+        "basic_emergency_toilet",
+        "medical_diarrhea_food_poisoning"
+      ],
+      "top1": true,
+      "top3": true
+    },
+    {
+      "query": "ส้วมกดไม่ลงตอนน้ำท่วมทำไง",
+      "expected_doc": "basic_emergency_toilet",
+      "actual": [
+        "basic_emergency_toilet"
+      ],
+      "top1": true,
+      "top3": true
+    },
+    {
+      "query": "ทำส้วมฉุกเฉินยังไง",
+      "expected_doc": "basic_emergency_toilet",
+      "actual": [
+        "basic_emergency_toilet"
+      ],
+      "top1": true,
+      "top3": true
+    },
+    {
+      "query": "ถ่ายใส่ถุงดำแล้วทิ้งยังไง",
+      "expected_doc": "basic_emergency_toilet",
+      "actual": [
+        "basic_emergency_toilet",
+        "basic_waste_management",
+        "safety_cleaning_house_after_flood"
+      ],
+      "top1": true,
+      "top3": true
+    },
+    {
+      "query": "ถ่ายลงน้ำท่วมได้ไหม",
+      "expected_doc": "basic_emergency_toilet",
+      "actual": [
+        "basic_emergency_toilet",
+        "medical_diarrhea_food_poisoning"
+      ],
+      "top1": true,
+      "top3": true
+    },
+    {
+      "query": "น้ำท่วมไม่มีน้ำล้างมือทำยังไง",
+      "expected_doc": "basic_handwashing_hygiene",
+      "actual": [
+        "basic_handwashing_hygiene",
+        "basic_drinking_water_safe"
+      ],
+      "top1": true,
+      "top3": true
+    },
+    {
+      "query": "ลุยน้ำมาต้องล้างตัวยังไง",
+      "expected_doc": "basic_handwashing_hygiene",
+      "actual": [
+        "basic_handwashing_hygiene",
+        "safety_electric_leak_outdoor"
+      ],
+      "top1": true,
+      "top3": true
+    },
+    {
+      "query": "เสื้อผ้าเปื้อนน้ำท่วมซักยังไง",
+      "expected_doc": "basic_handwashing_hygiene",
+      "actual": [
+        "basic_handwashing_hygiene",
+        "medical_floodwater_skin_contact"
+      ],
+      "top1": true,
+      "top3": true
+    },
+    {
+      "query": "ต้องล้างมือตอนไหนบ้างช่วงน้ำท่วม",
+      "expected_doc": "basic_handwashing_hygiene",
+      "actual": [
+        "basic_handwashing_hygiene"
+      ],
+      "top1": true,
+      "top3": true
+    },
+    {
+      "query": "น้ำท่วมทิ้งขยะที่ไหน",
+      "expected_doc": "basic_waste_management",
+      "actual": [
+        "basic_waste_management"
+      ],
+      "top1": true,
+      "top3": true
+    },
+    {
+      "query": "ขยะหลังน้ำลดเยอะมากทำยังไง",
+      "expected_doc": "basic_waste_management",
+      "actual": [
+        "basic_waste_management"
+      ],
+      "top1": true,
+      "top3": true
+    },
+    {
+      "query": "เศษอาหารตอนน้ำท่วมทิ้งยังไง",
+      "expected_doc": "basic_waste_management",
+      "actual": [
+        "basic_food_touched_floodwater",
+        "basic_infant_feeding",
+        "basic_fridge_food_power_outage"
+      ],
+      "top1": false,
+      "top3": false
+    },
+    {
+      "query": "ทิ้งขยะลงน้ำท่วมได้ไหม",
+      "expected_doc": "basic_waste_management",
+      "actual": [
+        "basic_waste_management"
+      ],
+      "top1": true,
+      "top3": true
+    },
+    {
+      "query": "น้ำท่วมชงนมลูกใช้น้ำอะไร",
+      "expected_doc": "basic_infant_feeding",
+      "actual": [
+        "basic_infant_feeding",
+        "basic_drinking_water_safe"
+      ],
+      "top1": true,
+      "top3": true
+    },
+    {
+      "query": "ให้นมแม่ตอนน้ำท่วมได้ไหม",
+      "expected_doc": "basic_infant_feeding",
+      "actual": [
+        "basic_infant_feeding",
+        "medical_diarrhea_food_poisoning"
+      ],
+      "top1": true,
+      "top3": true
+    },
+    {
+      "query": "ขวดนมจมน้ำท่วมใช้ต่อได้ไหม",
+      "expected_doc": "basic_infant_feeding",
+      "actual": [
+        "basic_infant_feeding",
+        "basic_food_touched_floodwater",
+        "safety_electric_system_after_flood"
+      ],
+      "top1": true,
+      "top3": true
+    },
+    {
+      "query": "ไม่มีนมผงให้ลูกทำยังไง",
+      "expected_doc": "basic_infant_feeding",
+      "actual": [
+        "basic_infant_feeding"
+      ],
+      "top1": true,
+      "top3": true
+    },
+    {
+      "query": "ลูกเล็กท้องเสียตอนน้ำท่วมให้กินนมต่อไหม",
+      "expected_doc": "basic_infant_feeding",
+      "actual": [
+        "medical_diarrhea_food_poisoning",
+        "basic_infant_feeding",
+        "medical_dehydration_ors"
+      ],
+      "top1": false,
+      "top3": true
+    },
+    {
+      "query": "ทำครัวในศูนย์พักพิงต้องระวังอะไร",
+      "expected_doc": "basic_shelter_kitchen_hygiene",
+      "actual": [
+        "basic_shelter_kitchen_hygiene",
+        "safety_evacuation",
+        "medical_respiratory_infection"
+      ],
+      "top1": true,
+      "top3": true
+    },
+    {
+      "query": "ทำอาหารแจกผู้ประสบภัยยังไงให้ปลอดภัย",
+      "expected_doc": "basic_shelter_kitchen_hygiene",
+      "actual": [
+        "basic_shelter_kitchen_hygiene",
+        "basic_food_safety_during_flood",
+        "mental_pfa_3s_helping_others"
+      ],
+      "top1": true,
+      "top3": true
+    },
+    {
+      "query": "อยู่ศูนย์อพยพป้องกันโรคยังไง",
+      "expected_doc": "basic_shelter_kitchen_hygiene",
+      "actual": [
+        "basic_shelter_kitchen_hygiene",
+        "safety_evacuation",
+        "safety_elderly_bedridden"
+      ],
+      "top1": true,
+      "top3": true
+    },
+    {
+      "query": "ครัวกลางน้ำท่วมต้องทำยังไง",
+      "expected_doc": "basic_shelter_kitchen_hygiene",
+      "actual": [
+        "basic_shelter_kitchen_hygiene"
+      ],
+      "top1": true,
+      "top3": true
+    },
+    {
+      "query": "ยาประจำตัวหายไปกับน้ำท่วมทำยังไง",
+      "expected_doc": "basic_medicine_supply_storage",
+      "actual": [
+        "basic_medicine_supply_storage",
+        "medical_chronic_disease_care",
+        "mental_pfa_3s_helping_others"
+      ],
+      "top1": true,
+      "top3": true
+    },
+    {
+      "query": "ยาเปียกน้ำกินได้ไหม",
+      "expected_doc": "basic_medicine_supply_storage",
+      "actual": [
+        "basic_medicine_supply_storage",
+        "medical_chronic_disease_care"
+      ],
+      "top1": true,
+      "top3": true
+    },
+    {
+      "query": "ยาใกล้หมดแต่ออกจากบ้านไม่ได้",
+      "expected_doc": "basic_medicine_supply_storage",
+      "actual": [
+        "basic_medicine_supply_storage",
+        "safety_trapped_in_building",
+        "safety_evacuation"
+      ],
+      "top1": true,
+      "top3": true
+    },
+    {
+      "query": "ต้องเตรียมยาอะไรไว้ตอนน้ำท่วม",
+      "expected_doc": "basic_medicine_supply_storage",
+      "actual": [
+        "basic_medicine_supply_storage",
+        "mental_psychiatric_patients_medication",
+        "emergency_1330_healthcare_access"
+      ],
+      "top1": true,
+      "top3": true
+    },
+    {
+      "query": "เก็บยายังไงไม่ให้เปียก",
+      "expected_doc": "basic_medicine_supply_storage",
+      "actual": [
+        "basic_medicine_supply_storage",
+        "medical_chronic_disease_care",
+        "mental_psychiatric_patients_medication"
+      ],
+      "top1": true,
+      "top3": true
+    },
+    {
+      "query": "น้ำท่วมแล้วเครียดนอนไม่หลับผิดปกติไหม",
+      "expected_doc": "mental_normal_stress_reactions",
+      "actual": [
+        "mental_normal_stress_reactions",
+        "mental_children_emotional_support",
+        "mental_children_warning_signs"
+      ],
+      "top1": true,
+      "top3": true
+    },
+    {
+      "query": "กลัวฝนตกทุกครั้งหลังน้ำท่วมเป็นอะไรไหม",
+      "expected_doc": "mental_normal_stress_reactions",
+      "actual": [
+        "mental_children_emotional_support",
+        "mental_normal_stress_reactions",
+        "mental_breathing_relaxation"
+      ],
+      "top1": false,
+      "top3": true
+    },
+    {
+      "query": "เครียดเรื่องน้ำท่วมมากทำยังไงดี",
+      "expected_doc": "mental_normal_stress_reactions",
+      "actual": [
+        "mental_normal_stress_reactions",
+        "mental_pfa_3s_helping_others",
+        "mental_children_warning_signs"
+      ],
+      "top1": true,
+      "top3": true
+    },
+    {
+      "query": "ทำไมร้องไห้บ่อยหลังน้ำท่วม",
+      "expected_doc": "mental_normal_stress_reactions",
+      "actual": [
+        "mental_normal_stress_reactions"
+      ],
+      "top1": true,
+      "top3": true
+    },
+    {
+      "query": "ดูแลจิตใจตัวเองตอนน้ำท่วมยังไง",
+      "expected_doc": "mental_self_care_10_ways",
+      "actual": [
+        "mental_self_care_10_ways",
+        "mental_helper_volunteer_selfcare",
+        "mental_children_emotional_support"
+      ],
+      "top1": true,
+      "top3": true
+    },
+    {
+      "query": "เครียดน้ำท่วมมีวิธีคลายเครียดไหม",
+      "expected_doc": "mental_self_care_10_ways",
+      "actual": [
+        "mental_self_care_10_ways",
+        "mental_breathing_relaxation",
+        "mental_normal_stress_reactions"
+      ],
+      "top1": true,
+      "top3": true
+    },
+    {
+      "query": "ทำยังไงให้ใจสงบช่วงน้ำท่วม",
+      "expected_doc": "mental_self_care_10_ways",
+      "actual": [
+        "mental_self_care_10_ways"
+      ],
+      "top1": true,
+      "top3": true
+    },
+    {
+      "query": "ขอวิธีดูแลใจหลังน้ำท่วม",
+      "expected_doc": "mental_self_care_10_ways",
+      "actual": [],
+      "top1": false,
+      "top3": false
+    },
+    {
+      "query": "กลัวน้ำจะท่วมบ้านมากทำยังไงดี",
+      "expected_doc": "mental_stay_calm_4_steps",
+      "actual": [
+        "mental_stay_calm_4_steps",
+        "mental_normal_stress_reactions",
+        "mental_children_emotional_support"
+      ],
+      "top1": true,
+      "top3": true
+    },
+    {
+      "query": "ตื่นตระหนกข่าวน้ำท่วมจนทำอะไรไม่ถูก",
+      "expected_doc": "mental_stay_calm_4_steps",
+      "actual": [
+        "mental_stay_calm_4_steps"
+      ],
+      "top1": true,
+      "top3": true
+    },
+    {
+      "query": "ดูข่าวน้ำท่วมแล้วเครียดมาก",
+      "expected_doc": "mental_stay_calm_4_steps",
+      "actual": [
+        "mental_stay_calm_4_steps",
+        "mental_children_emotional_support",
+        "mental_loss_of_property_grief"
+      ],
+      "top1": true,
+      "top3": true
+    },
+    {
+      "query": "กังวลว่าน้ำจะมาถึงบ้านนอนไม่หลับ",
+      "expected_doc": "mental_stay_calm_4_steps",
+      "actual": [
+        "mental_normal_stress_reactions",
+        "mental_stay_calm_4_steps"
+      ],
+      "top1": false,
+      "top3": true
+    },
+    {
+      "query": "ใจสั่นหายใจไม่ทันเวลานึกถึงน้ำท่วมทำไง",
+      "expected_doc": "mental_breathing_relaxation",
+      "actual": [
+        "mental_breathing_relaxation",
+        "mental_normal_stress_reactions",
+        "medical_respiratory_infection"
+      ],
+      "top1": true,
+      "top3": true
+    },
+    {
+      "query": "แพนิคตอนฝนตกหนักทำยังไง",
+      "expected_doc": "mental_breathing_relaxation",
+      "actual": [
+        "mental_breathing_relaxation"
+      ],
+      "top1": true,
+      "top3": true
+    },
+    {
+      "query": "มีวิธีหายใจคลายเครียดไหม",
+      "expected_doc": "mental_breathing_relaxation",
+      "actual": [
+        "mental_breathing_relaxation",
+        "mental_self_care_10_ways",
+        "mental_pfa_3s_helping_others"
+      ],
+      "top1": true,
+      "top3": true
+    },
+    {
+      "query": "กลัวจนตัวสั่นต้องทำอย่างไร",
+      "expected_doc": "mental_breathing_relaxation",
+      "actual": [
+        "mental_breathing_relaxation",
+        "mental_normal_stress_reactions",
+        "mental_stay_calm_4_steps"
+      ],
+      "top1": true,
+      "top3": true
+    },
+    {
+      "query": "เพื่อนบ้านเครียดเรื่องน้ำท่วมมากช่วยยังไงดี",
+      "expected_doc": "mental_pfa_3s_helping_others",
+      "actual": [
+        "mental_pfa_3s_helping_others",
+        "mental_normal_stress_reactions",
+        "mental_loss_of_property_grief"
+      ],
+      "top1": true,
+      "top3": true
+    },
+    {
+      "query": "ปฐมพยาบาลทางใจคืออะไร",
+      "expected_doc": "mental_pfa_3s_helping_others",
+      "actual": [
+        "mental_pfa_3s_helping_others",
+        "medical_snakebite_first_aid",
+        "safety_help_electric_shock_victim"
+      ],
+      "top1": true,
+      "top3": true
+    },
+    {
+      "query": "หลัก 3 ส คืออะไร",
+      "expected_doc": "mental_pfa_3s_helping_others",
+      "actual": [
+        "mental_pfa_3s_helping_others"
+      ],
+      "top1": true,
+      "top3": true
+    },
+    {
+      "query": "อยากช่วยปลอบคนที่บ้านโดนน้ำท่วม",
+      "expected_doc": "mental_pfa_3s_helping_others",
+      "actual": [
+        "mental_pfa_3s_helping_others",
+        "safety_help_electric_shock_victim",
+        "mental_suicidal_thoughts"
+      ],
+      "top1": true,
+      "top3": true
+    },
+    {
+      "query": "ควรพูดปลอบคนโดนน้ำท่วมว่ายังไง",
+      "expected_doc": "mental_listening_dos_donts",
+      "actual": [
+        "mental_listening_dos_donts",
+        "safety_help_electric_shock_victim"
+      ],
+      "top1": true,
+      "top3": true
+    },
+    {
+      "query": "ไม่รู้จะพูดอะไรกับคนที่บ้านเสียหาย",
+      "expected_doc": "mental_listening_dos_donts",
+      "actual": [
+        "mental_listening_dos_donts",
+        "mental_loss_of_property_grief"
+      ],
+      "top1": true,
+      "top3": true
+    },
+    {
+      "query": "คำพูดไหนไม่ควรพูดกับผู้ประสบภัย",
+      "expected_doc": "mental_listening_dos_donts",
+      "actual": [
+        "mental_listening_dos_donts",
+        "mental_pfa_3s_helping_others",
+        "mental_children_warning_signs"
+      ],
+      "top1": true,
+      "top3": true
+    },
+    {
+      "query": "รับฟังคนเครียดยังไงให้ถูกวิธี",
+      "expected_doc": "mental_listening_dos_donts",
+      "actual": [
+        "mental_listening_dos_donts",
+        "mental_pfa_3s_helping_others",
+        "mental_children_emotional_support"
+      ],
+      "top1": true,
+      "top3": true
+    },
+    {
+      "query": "ลูกกลัวฝนตกหลังน้ำท่วมทำยังไง",
+      "expected_doc": "mental_children_emotional_support",
+      "actual": [
+        "mental_children_emotional_support",
+        "mental_normal_stress_reactions",
+        "mental_breathing_relaxation"
+      ],
+      "top1": true,
+      "top3": true
+    },
+    {
+      "query": "ลูกฝันร้ายเรื่องน้ำท่วมช่วยยังไง",
+      "expected_doc": "mental_children_emotional_support",
+      "actual": [
+        "mental_children_emotional_support"
+      ],
+      "top1": true,
+      "top3": true
+    },
+    {
+      "query": "อธิบายเรื่องน้ำท่วมให้เด็กฟังยังไง",
+      "expected_doc": "mental_children_emotional_support",
+      "actual": [
+        "mental_children_emotional_support",
+        "safety_children_in_flood",
+        "mental_children_warning_signs"
+      ],
+      "top1": true,
+      "top3": true
+    },
+    {
+      "query": "เด็กงอแงติดแม่หลังน้ำท่วมปกติไหม",
+      "expected_doc": "mental_children_emotional_support",
+      "actual": [
+        "mental_children_emotional_support"
+      ],
+      "top1": true,
+      "top3": true
+    },
+    {
+      "query": "รู้ได้ยังไงว่าลูกเครียดจากน้ำท่วม",
+      "expected_doc": "mental_children_warning_signs",
+      "actual": [
+        "mental_children_warning_signs",
+        "mental_children_emotional_support",
+        "mental_breathing_relaxation"
+      ],
+      "top1": true,
+      "top3": true
+    },
+    {
+      "query": "ลูกวัยรุ่นเก็บตัวไม่พูดหลังน้ำท่วม",
+      "expected_doc": "mental_children_warning_signs",
+      "actual": [
+        "mental_children_warning_signs"
+      ],
+      "top1": true,
+      "top3": true
+    },
+    {
+      "query": "เด็กมีอาการแบบไหนต้องพาไปหาหมอ",
+      "expected_doc": "mental_children_warning_signs",
+      "actual": [
+        "mental_children_warning_signs",
+        "safety_children_in_flood",
+        "mental_when_to_seek_professional"
+      ],
+      "top1": true,
+      "top3": true
+    },
+    {
+      "query": "คุยกับลูกที่เครียดยังไงดี",
+      "expected_doc": "mental_children_warning_signs",
+      "actual": [
+        "mental_children_warning_signs",
+        "mental_children_emotional_support",
+        "mental_stay_calm_4_steps"
+      ],
+      "top1": true,
+      "top3": true
+    },
+    {
+      "query": "บ้านพังของหายหมดเพราะน้ำท่วมทำใจไม่ได้",
+      "expected_doc": "mental_loss_of_property_grief",
+      "actual": [
+        "mental_loss_of_property_grief"
+      ],
+      "top1": true,
+      "top3": true
+    },
+    {
+      "query": "เสียใจที่ทรัพย์สินเสียหายหมดทำไงดี",
+      "expected_doc": "mental_loss_of_property_grief",
+      "actual": [
+        "mental_loss_of_property_grief",
+        "mental_pfa_3s_helping_others"
+      ],
+      "top1": true,
+      "top3": true
+    },
+    {
+      "query": "หมดตัวเพราะน้ำท่วมไม่รู้จะเริ่มยังไง",
+      "expected_doc": "mental_loss_of_property_grief",
+      "actual": [
+        "mental_loss_of_property_grief"
+      ],
+      "top1": true,
+      "top3": true
+    },
+    {
+      "query": "นาเสียหายหมดเครียดมาก",
+      "expected_doc": "mental_loss_of_property_grief",
+      "actual": [
+        "mental_loss_of_property_grief",
+        "mental_listening_dos_donts",
+        "mental_stay_calm_4_steps"
+      ],
+      "top1": true,
+      "top3": true
+    },
+    {
+      "query": "เครียดแค่ไหนถึงต้องไปหาหมอ",
+      "expected_doc": "mental_when_to_seek_professional",
+      "actual": [
+        "mental_when_to_seek_professional",
+        "mental_children_warning_signs",
+        "mental_normal_stress_reactions"
+      ],
+      "top1": true,
+      "top3": true
+    },
+    {
+      "query": "อาการแบบไหนควรโทร 1323",
+      "expected_doc": "mental_when_to_seek_professional",
+      "actual": [
+        "mental_when_to_seek_professional",
+        "emergency_mental_health_crisis_1323",
+        "mental_children_warning_signs"
+      ],
+      "top1": true,
+      "top3": true
+    },
+    {
+      "query": "เศร้ามานานหลังน้ำท่วมต้องพบจิตแพทย์ไหม",
+      "expected_doc": "mental_when_to_seek_professional",
+      "actual": [
+        "mental_when_to_seek_professional",
+        "emergency_mental_health_crisis_1323"
+      ],
+      "top1": true,
+      "top3": true
+    },
+    {
+      "query": "ปรึกษาสุขภาพจิตได้ที่ไหนบ้าง",
+      "expected_doc": "mental_when_to_seek_professional",
+      "actual": [
+        "mental_when_to_seek_professional",
+        "emergency_mental_health_crisis_1323",
+        "mental_self_care_10_ways"
+      ],
+      "top1": true,
+      "top3": true
+    },
+    {
+      "query": "ไม่อยากอยู่แล้วหลังน้ำท่วมหมดทุกอย่าง",
+      "expected_doc": "mental_suicidal_thoughts",
+      "actual": [
+        "mental_suicidal_thoughts",
+        "emergency_mental_health_crisis_1323",
+        "mental_pfa_3s_helping_others"
+      ],
+      "top1": true,
+      "top3": true
+    },
+    {
+      "query": "เพื่อนบอกว่าอยากตายหลังบ้านโดนน้ำท่วมช่วยยังไง",
+      "expected_doc": "mental_suicidal_thoughts",
+      "actual": [
+        "mental_suicidal_thoughts",
+        "mental_pfa_3s_helping_others",
+        "safety_help_electric_shock_victim"
+      ],
+      "top1": true,
+      "top3": true
+    },
+    {
+      "query": "คิดสั้นต้องโทรหาใคร",
+      "expected_doc": "mental_suicidal_thoughts",
+      "actual": [
+        "mental_suicidal_thoughts",
+        "emergency_mental_health_crisis_1323"
+      ],
+      "top1": true,
+      "top3": true
+    },
+    {
+      "query": "พ่อพูดว่าไม่อยากอยู่แล้วทำยังไงดี",
+      "expected_doc": "mental_suicidal_thoughts",
+      "actual": [
+        "mental_suicidal_thoughts"
+      ],
+      "top1": true,
+      "top3": true
+    },
+    {
+      "query": "ยาจิตเวชหมดช่วงน้ำท่วมทำยังไง",
+      "expected_doc": "mental_psychiatric_patients_medication",
+      "actual": [
+        "mental_psychiatric_patients_medication",
+        "emergency_mental_health_crisis_1323"
+      ],
+      "top1": true,
+      "top3": true
+    },
+    {
+      "query": "ไปหาหมอจิตเวชตามนัดไม่ได้เพราะน้ำท่วม",
+      "expected_doc": "mental_psychiatric_patients_medication",
+      "actual": [
+        "mental_psychiatric_patients_medication",
+        "medical_chronic_disease_care"
+      ],
+      "top1": true,
+      "top3": true
+    },
+    {
+      "query": "หยุดยาซึมเศร้าเองช่วงน้ำท่วมได้ไหม",
+      "expected_doc": "mental_psychiatric_patients_medication",
+      "actual": [
+        "mental_psychiatric_patients_medication",
+        "mental_when_to_seek_professional",
+        "medical_chronic_disease_care"
+      ],
+      "top1": true,
+      "top3": true
+    },
+    {
+      "query": "ญาติเป็นจิตเวชอาการกำเริบตอนน้ำท่วม",
+      "expected_doc": "mental_psychiatric_patients_medication",
+      "actual": [
+        "mental_psychiatric_patients_medication",
+        "emergency_mental_health_crisis_1323"
+      ],
+      "top1": true,
+      "top3": true
+    },
+    {
+      "query": "พ่อดื่มเหล้าทุกวันช่วงน้ำท่วมไม่มีเหล้าจะเป็นอะไรไหม",
+      "expected_doc": "mental_alcohol_withdrawal",
+      "actual": [
+        "mental_alcohol_withdrawal"
+      ],
+      "top1": true,
+      "top3": true
+    },
+    {
+      "query": "คนติดเหล้าหยุดดื่มทันทีอันตรายไหม",
+      "expected_doc": "mental_alcohol_withdrawal",
+      "actual": [
+        "mental_alcohol_withdrawal"
+      ],
+      "top1": true,
+      "top3": true
+    },
+    {
+      "query": "มือสั่นเหงื่อแตกหลังไม่ได้ดื่มเหล้า",
+      "expected_doc": "mental_alcohol_withdrawal",
+      "actual": [
+        "mental_alcohol_withdrawal"
+      ],
+      "top1": true,
+      "top3": true
+    },
+    {
+      "query": "อาการลงแดงเหล้าต้องทำยังไง",
+      "expected_doc": "mental_alcohol_withdrawal",
+      "actual": [
+        "mental_alcohol_withdrawal"
+      ],
+      "top1": true,
+      "top3": true
+    },
+    {
+      "query": "เป็นอาสาช่วยน้ำท่วมแล้วเหนื่อยใจมากทำไงดี",
+      "expected_doc": "mental_helper_volunteer_selfcare",
+      "actual": [
+        "mental_helper_volunteer_selfcare"
+      ],
+      "top1": true,
+      "top3": true
+    },
+    {
+      "query": "ดูแลพ่อแม่ช่วงน้ำท่วมจนหมดแรง",
+      "expected_doc": "mental_helper_volunteer_selfcare",
+      "actual": [
+        "mental_helper_volunteer_selfcare"
+      ],
+      "top1": true,
+      "top3": true
+    },
+    {
+      "query": "อาสาสมัครเครียดควรทำยังไง",
+      "expected_doc": "mental_helper_volunteer_selfcare",
+      "actual": [
+        "mental_helper_volunteer_selfcare",
+        "mental_pfa_3s_helping_others",
+        "mental_children_emotional_support"
+      ],
+      "top1": true,
+      "top3": true
+    },
+    {
+      "query": "รู้สึกผิดที่ช่วยคนอื่นได้ไม่มาก",
+      "expected_doc": "mental_helper_volunteer_selfcare",
+      "actual": [
+        "mental_helper_volunteer_selfcare"
+      ],
+      "top1": true,
+      "top3": true
+    },
+    {
+      "query": "เป็นแผลแล้วโดนน้ำท่วมทำยังไง",
+      "expected_doc": "medical_wound_care_floodwater",
+      "actual": [
+        "medical_wound_care_floodwater",
+        "medical_bruise_sprain_minor_injury"
+      ],
+      "top1": true,
+      "top3": true
+    },
+    {
+      "query": "โดนตะปูตำตอนลุยน้ำต้องฉีดบาดทะยักไหม",
+      "expected_doc": "medical_wound_care_floodwater",
+      "actual": [
+        "medical_wound_care_floodwater"
+      ],
+      "top1": true,
+      "top3": true
+    },
+    {
+      "query": "แผลโดนน้ำท่วมบวมแดงต้องไปหาหมอไหม",
+      "expected_doc": "medical_wound_care_floodwater",
+      "actual": [
+        "medical_wound_care_floodwater",
+        "medical_bruise_sprain_minor_injury"
+      ],
+      "top1": true,
+      "top3": true
+    },
+    {
+      "query": "มีแผลที่เท้าลุยน้ำได้ไหม",
+      "expected_doc": "medical_wound_care_floodwater",
+      "actual": [
+        "medical_wound_care_floodwater",
+        "medical_foot_immersion",
+        "medical_bruise_sprain_minor_injury"
+      ],
+      "top1": true,
+      "top3": true
+    },
+    {
+      "query": "โดนเศษแก้วบาดตอนน้ำท่วม",
+      "expected_doc": "medical_wound_care_floodwater",
+      "actual": [
+        "medical_wound_care_floodwater"
+      ],
+      "top1": true,
+      "top3": true
+    },
+    {
+      "query": "ลุยน้ำท่วมแล้วคันเป็นผื่นทำยังไง",
+      "expected_doc": "medical_floodwater_skin_contact",
+      "actual": [
+        "medical_floodwater_skin_contact",
+        "medical_foot_immersion"
+      ],
+      "top1": true,
+      "top3": true
+    },
+    {
+      "query": "โดนน้ำท่วมแล้วผิวแดงแสบ",
+      "expected_doc": "medical_floodwater_skin_contact",
+      "actual": [
+        "medical_floodwater_skin_contact"
+      ],
+      "top1": true,
+      "top3": true
+    },
+    {
+      "query": "สัมผัสน้ำสกปรกต้องล้างยังไง",
+      "expected_doc": "medical_floodwater_skin_contact",
+      "actual": [
+        "medical_floodwater_skin_contact",
+        "medical_conjunctivitis",
+        "medical_bruise_sprain_minor_injury"
+      ],
+      "top1": true,
+      "top3": true
+    },
+    {
+      "query": "ผื่นขึ้นหลังลุยน้ำต้องหาหมอไหม",
+      "expected_doc": "medical_floodwater_skin_contact",
+      "actual": [
+        "medical_floodwater_skin_contact",
+        "medical_foot_immersion",
+        "medical_wound_care_floodwater"
+      ],
+      "top1": true,
+      "top3": true
+    },
+    {
+      "query": "ลุยน้ำท่วมแล้วมีไข้ปวดน่องเป็นฉี่หนูไหม",
+      "expected_doc": "medical_leptospirosis",
+      "actual": [
+        "medical_leptospirosis",
+        "medical_dengue_mosquito",
+        "medical_respiratory_infection"
+      ],
+      "top1": true,
+      "top3": true
+    },
+    {
+      "query": "โรคฉี่หนูอาการเป็นยังไง",
+      "expected_doc": "medical_leptospirosis",
+      "actual": [
+        "medical_leptospirosis"
+      ],
+      "top1": true,
+      "top3": true
+    },
+    {
+      "query": "ป้องกันโรคฉี่หนูตอนน้ำท่วมยังไง",
+      "expected_doc": "medical_leptospirosis",
+      "actual": [
+        "medical_leptospirosis"
+      ],
+      "top1": true,
+      "top3": true
+    },
+    {
+      "query": "ลุยน้ำมากี่วันถึงมีอาการฉี่หนู",
+      "expected_doc": "medical_leptospirosis",
+      "actual": [
+        "medical_leptospirosis"
+      ],
+      "top1": true,
+      "top3": true
+    },
+    {
+      "query": "มีไข้หลังล้างบ้านน้ำท่วมต้องไปหาหมอไหม",
+      "expected_doc": "medical_leptospirosis",
+      "actual": [
+        "safety_cleaning_house_after_flood",
+        "medical_leptospirosis",
+        "medical_respiratory_infection"
+      ],
+      "top1": false,
+      "top3": true
+    },
+    {
+      "query": "ท้องเสียตอนน้ำท่วมทำยังไง",
+      "expected_doc": "medical_diarrhea_food_poisoning",
+      "actual": [
+        "medical_diarrhea_food_poisoning",
+        "medical_dehydration_ors",
+        "mental_loss_of_property_grief"
+      ],
+      "top1": true,
+      "top3": true
+    },
+    {
+      "query": "ถ่ายเหลวหลายรอบต้องไปหาหมอไหม",
+      "expected_doc": "medical_diarrhea_food_poisoning",
+      "actual": [
+        "medical_diarrhea_food_poisoning"
+      ],
+      "top1": true,
+      "top3": true
+    },
+    {
+      "query": "กินข้าวกล่องแล้วท้องเสียอาเจียน",
+      "expected_doc": "medical_diarrhea_food_poisoning",
+      "actual": [
+        "medical_diarrhea_food_poisoning",
+        "basic_food_safety_during_flood",
+        "medical_dehydration_ors"
+      ],
+      "top1": true,
+      "top3": true
+    },
+    {
+      "query": "ท้องร่วงกินยาอะไรดี",
+      "expected_doc": "medical_diarrhea_food_poisoning",
+      "actual": [
+        "medical_diarrhea_food_poisoning",
+        "mental_psychiatric_patients_medication",
+        "medical_chronic_disease_care"
+      ],
+      "top1": true,
+      "top3": true
+    },
+    {
+      "query": "ลูกท้องเสียช่วงน้ำท่วมอาการแบบไหนอันตราย",
+      "expected_doc": "medical_diarrhea_food_poisoning",
+      "actual": [
+        "medical_diarrhea_food_poisoning",
+        "medical_dehydration_ors",
+        "medical_emergency_danger_signs"
+      ],
+      "top1": true,
+      "top3": true
+    },
+    {
+      "query": "รู้ได้ยังไงว่าขาดน้ำ",
+      "expected_doc": "medical_dehydration_ors",
+      "actual": [
+        "medical_dehydration_ors"
+      ],
+      "top1": true,
+      "top3": true
+    },
+    {
+      "query": "ผงเกลือแร่ ORS กินยังไง",
+      "expected_doc": "medical_dehydration_ors",
+      "actual": [
+        "medical_dehydration_ors"
+      ],
+      "top1": true,
+      "top3": true
+    },
+    {
+      "query": "ท้องเสียไม่มีเกลือแร่ทำยังไง",
+      "expected_doc": "medical_dehydration_ors",
+      "actual": [
+        "medical_dehydration_ors",
+        "medical_diarrhea_food_poisoning"
+      ],
+      "top1": true,
+      "top3": true
+    },
+    {
+      "query": "ลูกท้องเสียตาโหลซึมอันตรายไหม",
+      "expected_doc": "medical_dehydration_ors",
+      "actual": [
+        "medical_dehydration_ors",
+        "medical_diarrhea_food_poisoning"
+      ],
+      "top1": true,
+      "top3": true
+    },
+    {
+      "query": "น้ำกัดเท้าทำยังไงให้หาย",
+      "expected_doc": "medical_foot_immersion",
+      "actual": [
+        "medical_foot_immersion"
+      ],
+      "top1": true,
+      "top3": true
+    },
+    {
+      "query": "เท้าเปื่อยคันหลังลุยน้ำท่วม",
+      "expected_doc": "medical_foot_immersion",
+      "actual": [
+        "medical_foot_immersion",
+        "medical_floodwater_skin_contact",
+        "safety_walking_in_floodwater"
+      ],
+      "top1": true,
+      "top3": true
+    },
+    {
+      "query": "ง่ามนิ้วเท้าลอกแสบหลังน้ำท่วม",
+      "expected_doc": "medical_foot_immersion",
+      "actual": [
+        "medical_foot_immersion"
+      ],
+      "top1": true,
+      "top3": true
+    },
+    {
+      "query": "เป็นเบาหวานลุยน้ำท่วมได้ไหม",
+      "expected_doc": "medical_foot_immersion",
+      "actual": [
+        "medical_foot_immersion",
+        "medical_chronic_disease_care",
+        "medical_wound_care_floodwater"
+      ],
+      "top1": true,
+      "top3": true
+    },
+    {
+      "query": "ป้องกันน้ำกัดเท้ายังไง",
+      "expected_doc": "medical_foot_immersion",
+      "actual": [
+        "medical_foot_immersion",
+        "safety_venomous_animals",
+        "safety_drowning_prevention"
+      ],
+      "top1": true,
+      "top3": true
+    },
+    {
+      "query": "ตาแดงหลังน้ำท่วมทำยังไง",
+      "expected_doc": "medical_conjunctivitis",
+      "actual": [
+        "medical_conjunctivitis"
+      ],
+      "top1": true,
+      "top3": true
+    },
+    {
+      "query": "น้ำท่วมเข้าตาแล้วตาแดง",
+      "expected_doc": "medical_conjunctivitis",
+      "actual": [
+        "medical_conjunctivitis"
+      ],
+      "top1": true,
+      "top3": true
+    },
+    {
+      "query": "ตาแดงติดกันได้ไหมในศูนย์พักพิง",
+      "expected_doc": "medical_conjunctivitis",
+      "actual": [
+        "medical_conjunctivitis",
+        "basic_shelter_kitchen_hygiene",
+        "safety_evacuation"
+      ],
+      "top1": true,
+      "top3": true
+    },
+    {
+      "query": "ตาแดงต้องไปหาหมอเมื่อไหร่",
+      "expected_doc": "medical_conjunctivitis",
+      "actual": [
+        "medical_conjunctivitis",
+        "mental_when_to_seek_professional",
+        "medical_leptospirosis"
+      ],
+      "top1": true,
+      "top3": true
+    },
+    {
+      "query": "หลังน้ำท่วมมีไข้สูงหลายวันเป็นไข้เลือดออกไหม",
+      "expected_doc": "medical_dengue_mosquito",
+      "actual": [
+        "medical_dengue_mosquito",
+        "medical_leptospirosis",
+        "medical_respiratory_infection"
+      ],
+      "top1": true,
+      "top3": true
+    },
+    {
+      "query": "มีไข้กินไอบูโพรเฟนได้ไหม",
+      "expected_doc": "medical_dengue_mosquito",
+      "actual": [
+        "medical_dengue_mosquito",
+        "medical_respiratory_infection"
+      ],
+      "top1": true,
+      "top3": true
+    },
+    {
+      "query": "ป้องกันยุงหลังน้ำลดยังไง",
+      "expected_doc": "medical_dengue_mosquito",
+      "actual": [
+        "medical_dengue_mosquito"
+      ],
+      "top1": true,
+      "top3": true
+    },
+    {
+      "query": "ไข้สูงไม่ลดหลังน้ำท่วมต้องทำยังไง",
+      "expected_doc": "medical_dengue_mosquito",
+      "actual": [
+        "medical_dengue_mosquito",
+        "medical_leptospirosis",
+        "medical_respiratory_infection"
+      ],
+      "top1": true,
+      "top3": true
+    },
+    {
+      "query": "เป็นหวัดมีไข้ช่วงน้ำท่วมดูแลยังไง",
+      "expected_doc": "medical_respiratory_infection",
+      "actual": [
+        "medical_respiratory_infection",
+        "medical_leptospirosis",
+        "medical_dengue_mosquito"
+      ],
+      "top1": true,
+      "top3": true
+    },
+    {
+      "query": "ไอมีไข้ในศูนย์พักพิงต้องทำไง",
+      "expected_doc": "medical_respiratory_infection",
+      "actual": [
+        "medical_respiratory_infection",
+        "basic_shelter_kitchen_hygiene",
+        "safety_evacuation"
+      ],
+      "top1": true,
+      "top3": true
+    },
+    {
+      "query": "เด็กหายใจหอบหลังน้ำท่วม",
+      "expected_doc": "medical_respiratory_infection",
+      "actual": [
+        "medical_respiratory_infection",
+        "mental_breathing_relaxation",
+        "mental_children_emotional_support"
+      ],
+      "top1": true,
+      "top3": true
+    },
+    {
+      "query": "เป็นไข้กี่วันต้องไปหาหมอ",
+      "expected_doc": "medical_respiratory_infection",
+      "actual": [
+        "medical_respiratory_infection",
+        "medical_leptospirosis",
+        "medical_dengue_mosquito"
+      ],
+      "top1": true,
+      "top3": true
+    },
+    {
+      "query": "โดนงูกัดตอนน้ำท่วมทำยังไง",
+      "expected_doc": "medical_snakebite_first_aid",
+      "actual": [
+        "medical_snakebite_first_aid",
+        "safety_venomous_animals"
+      ],
+      "top1": true,
+      "top3": true
+    },
+    {
+      "query": "งูกัดต้องรัดแขนขาไหม",
+      "expected_doc": "medical_snakebite_first_aid",
+      "actual": [
+        "medical_snakebite_first_aid",
+        "safety_venomous_animals"
+      ],
+      "top1": true,
+      "top3": true
+    },
+    {
+      "query": "งูกัดดูดพิษออกได้ไหม",
+      "expected_doc": "medical_snakebite_first_aid",
+      "actual": [
+        "medical_snakebite_first_aid",
+        "safety_venomous_animals"
+      ],
+      "top1": true,
+      "top3": true
+    },
+    {
+      "query": "งูกัดแล้วต้องไปโรงพยาบาลไหมถ้าไม่ปวด",
+      "expected_doc": "medical_snakebite_first_aid",
+      "actual": [
+        "medical_snakebite_first_aid",
+        "safety_venomous_animals",
+        "medical_emergency_danger_signs"
+      ],
+      "top1": true,
+      "top3": true
+    },
+    {
+      "query": "โดนตะขาบกัดตอนน้ำท่วมทำยังไง",
+      "expected_doc": "medical_insect_sting_centipede",
+      "actual": [
+        "medical_insect_sting_centipede",
+        "safety_venomous_animals"
+      ],
+      "top1": true,
+      "top3": true
+    },
+    {
+      "query": "แมงป่องต่อยปฐมพยาบาลยังไง",
+      "expected_doc": "medical_insect_sting_centipede",
+      "actual": [
+        "medical_insect_sting_centipede",
+        "safety_venomous_animals",
+        "mental_pfa_3s_helping_others"
+      ],
+      "top1": true,
+      "top3": true
+    },
+    {
+      "query": "โดนต่อต่อยหน้าบวมต้องทำไง",
+      "expected_doc": "medical_insect_sting_centipede",
+      "actual": [
+        "medical_insect_sting_centipede"
+      ],
+      "top1": true,
+      "top3": true
+    },
+    {
+      "query": "ตะขาบกัดต้องไปหาหมอไหม",
+      "expected_doc": "medical_insect_sting_centipede",
+      "actual": [
+        "medical_insect_sting_centipede",
+        "safety_venomous_animals"
+      ],
+      "top1": true,
+      "top3": true
+    },
+    {
+      "query": "เป็นเบาหวานยาหมดช่วงน้ำท่วมทำยังไง",
+      "expected_doc": "medical_chronic_disease_care",
+      "actual": [
+        "medical_chronic_disease_care",
+        "medical_foot_immersion",
+        "mental_psychiatric_patients_medication"
+      ],
+      "top1": true,
+      "top3": true
+    },
+    {
+      "query": "ไปหาหมอตามนัดไม่ได้เพราะน้ำท่วม",
+      "expected_doc": "medical_chronic_disease_care",
+      "actual": [
+        "medical_chronic_disease_care",
+        "mental_psychiatric_patients_medication"
+      ],
+      "top1": true,
+      "top3": true
+    },
+    {
+      "query": "เป็นความดันหยุดยาสองสามวันได้ไหม",
+      "expected_doc": "medical_chronic_disease_care",
+      "actual": [
+        "medical_chronic_disease_care",
+        "mental_psychiatric_patients_medication",
+        "basic_medicine_supply_storage"
+      ],
+      "top1": true,
+      "top3": true
+    },
+    {
+      "query": "ยาที่ต้องแช่ตู้เย็นไฟดับทำยังไง",
+      "expected_doc": "medical_chronic_disease_care",
+      "actual": [
+        "medical_chronic_disease_care",
+        "basic_fridge_food_power_outage",
+        "safety_generator_carbon_monoxide"
+      ],
+      "top1": true,
+      "top3": true
+    },
+    {
+      "query": "มีโรคประจำตัวต้องระวังอะไรตอนน้ำท่วม",
+      "expected_doc": "medical_chronic_disease_care",
+      "actual": [
+        "medical_chronic_disease_care",
+        "basic_medicine_supply_storage",
+        "safety_elderly_bedridden"
+      ],
+      "top1": true,
+      "top3": true
+    },
+    {
+      "query": "ฟอกไตไม่ได้เพราะน้ำท่วมต้องทำยังไง",
+      "expected_doc": "medical_dialysis_patients",
+      "actual": [
+        "medical_dialysis_patients"
+      ],
+      "top1": true,
+      "top3": true
+    },
+    {
+      "query": "ศูนย์ไตเทียมปิดเพราะน้ำท่วมไปฟอกที่ไหน",
+      "expected_doc": "medical_dialysis_patients",
+      "actual": [
+        "medical_dialysis_patients"
+      ],
+      "top1": true,
+      "top3": true
+    },
+    {
+      "query": "น้ำยาล้างไตใกล้หมดช่วงน้ำท่วม",
+      "expected_doc": "medical_dialysis_patients",
+      "actual": [
+        "medical_dialysis_patients",
+        "basic_medicine_supply_storage",
+        "emergency_1330_healthcare_access"
+      ],
+      "top1": true,
+      "top3": true
+    },
+    {
+      "query": "ผู้ป่วยล้างไตต้องอพยพทำยังไง",
+      "expected_doc": "medical_dialysis_patients",
+      "actual": [
+        "medical_dialysis_patients",
+        "safety_evacuation",
+        "safety_elderly_bedridden"
+      ],
+      "top1": true,
+      "top3": true
+    },
+    {
+      "query": "อาการแบบไหนต้องโทร 1669",
+      "expected_doc": "medical_emergency_danger_signs",
+      "actual": [
+        "emergency_1669_how_to_call",
+        "medical_emergency_danger_signs",
+        "medical_diarrhea_food_poisoning"
+      ],
+      "top1": false,
+      "top3": true
+    },
+    {
+      "query": "อาการไหนถือว่าฉุกเฉิน",
+      "expected_doc": "medical_emergency_danger_signs",
+      "actual": [
+        "medical_emergency_danger_signs"
+      ],
+      "top1": true,
+      "top3": true
+    },
+    {
+      "query": "เจ็บหน้าอกตอนน้ำท่วมต้องทำยังไง",
+      "expected_doc": "medical_emergency_danger_signs",
+      "actual": [
+        "medical_emergency_danger_signs",
+        "medical_respiratory_infection",
+        "medical_chronic_disease_care"
+      ],
+      "top1": true,
+      "top3": true
+    },
+    {
+      "query": "แม่หมดสติต้องทำไง",
+      "expected_doc": "medical_emergency_danger_signs",
+      "actual": [
+        "medical_emergency_danger_signs",
+        "safety_help_electric_shock_victim"
+      ],
+      "top1": true,
+      "top3": true
+    },
+    {
+      "query": "ป่วยแบบไหนต้องไปโรงพยาบาลทันที",
+      "expected_doc": "medical_emergency_danger_signs",
+      "actual": [
+        "medical_emergency_danger_signs",
+        "medical_snakebite_first_aid",
+        "medical_dialysis_patients"
+      ],
+      "top1": true,
+      "top3": true
+    },
+    {
+      "query": "ลื่นล้มตอนน้ำท่วมฟกช้ำทำยังไง",
+      "expected_doc": "medical_bruise_sprain_minor_injury",
+      "actual": [
+        "medical_bruise_sprain_minor_injury"
+      ],
+      "top1": true,
+      "top3": true
+    },
+    {
+      "query": "หกล้มตอนล้างบ้านหลังน้ำลด",
+      "expected_doc": "medical_bruise_sprain_minor_injury",
+      "actual": [
+        "medical_bruise_sprain_minor_injury",
+        "safety_cleaning_house_after_flood",
+        "safety_electric_leak_outdoor"
+      ],
+      "top1": true,
+      "top3": true
+    },
+    {
+      "query": "แผลถลอกจากลื่นล้มดูแลยังไง",
+      "expected_doc": "medical_bruise_sprain_minor_injury",
+      "actual": [
+        "medical_bruise_sprain_minor_injury"
+      ],
+      "top1": true,
+      "top3": true
+    },
+    {
+      "query": "ประคบร้อนหรือเย็นดี",
+      "expected_doc": "medical_bruise_sprain_minor_injury",
+      "actual": [
+        "medical_bruise_sprain_minor_injury"
+      ],
+      "top1": true,
+      "top3": true
+    },
+    {
+      "query": "น้ำท่วมโทรเบอร์อะไร",
+      "expected_doc": "emergency_hotline_overview",
+      "actual": [
+        "emergency_hotline_overview",
+        "emergency_1784_flood_report",
+        "emergency_1669_how_to_call"
+      ],
+      "top1": true,
+      "top3": true
+    },
+    {
+      "query": "ขอเบอร์ฉุกเฉินน้ำท่วม",
+      "expected_doc": "emergency_hotline_overview",
+      "actual": [
+        "emergency_hotline_overview",
+        "emergency_1669_how_to_call",
+        "emergency_1784_flood_report"
+      ],
+      "top1": true,
+      "top3": true
+    },
+    {
+      "query": "เบอร์ ปภ. เบอร์อะไร",
+      "expected_doc": "emergency_hotline_overview",
+      "actual": [
+        "emergency_hotline_overview",
+        "emergency_1784_line_report"
+      ],
+      "top1": true,
+      "top3": true
+    },
+    {
+      "query": "ขอความช่วยเหลือน้ำท่วมติดต่อที่ไหน",
+      "expected_doc": "emergency_hotline_overview",
+      "actual": [
+        "emergency_1784_flood_report",
+        "emergency_hotline_overview",
+        "emergency_1784_line_report"
+      ],
+      "top1": false,
+      "top3": true
+    },
+    {
+      "query": "สายด่วนน้ำท่วมมีเบอร์ไหนบ้าง",
+      "expected_doc": "emergency_hotline_overview",
+      "actual": [
+        "emergency_hotline_overview",
+        "emergency_1784_flood_report"
+      ],
+      "top1": true,
+      "top3": true
+    },
+    {
+      "query": "โทร 1784 ต้องบอกอะไรบ้าง",
+      "expected_doc": "emergency_1784_flood_report",
+      "actual": [
+        "emergency_1784_flood_report",
+        "emergency_1784_line_report"
+      ],
+      "top1": true,
+      "top3": true
+    },
+    {
+      "query": "แจ้งน้ำท่วมบ้านที่ไหน",
+      "expected_doc": "emergency_1784_flood_report",
+      "actual": [
+        "safety_stay_home_during_flood"
+      ],
+      "top1": false,
+      "top3": false
+    },
+    {
+      "query": "1784 คือเบอร์อะไร",
+      "expected_doc": "emergency_1784_flood_report",
+      "actual": [
+        "emergency_1784_flood_report",
+        "emergency_1784_line_report",
+        "emergency_hotline_overview"
+      ],
+      "top1": true,
+      "top3": true
+    },
+    {
+      "query": "ขอเรือมารับออกจากบ้านน้ำท่วมโทรเบอร์ไหน",
+      "expected_doc": "emergency_1784_flood_report",
+      "actual": [
+        "emergency_1784_flood_report",
+        "safety_evacuation",
+        "emergency_hotline_overview"
+      ],
+      "top1": true,
+      "top3": true
+    },
+    {
+      "query": "โทร 1784 ไม่ติดทำยังไง",
+      "expected_doc": "emergency_1784_flood_report",
+      "actual": [
+        "emergency_1784_flood_report",
+        "emergency_1784_line_report"
+      ],
+      "top1": true,
+      "top3": true
+    },
+    {
+      "query": "แจ้งน้ำท่วมทางไลน์ได้ไหม",
+      "expected_doc": "emergency_1784_line_report",
+      "actual": [
+        "emergency_1784_line_report",
+        "emergency_hotline_overview",
+        "emergency_trapped_people_rescue_request"
+      ],
+      "top1": true,
+      "top3": true
+    },
+    {
+      "query": "ไลน์ ปภ. คืออะไร",
+      "expected_doc": "emergency_1784_line_report",
+      "actual": [
+        "emergency_1784_line_report",
+        "emergency_hotline_overview"
+      ],
+      "top1": true,
+      "top3": true
+    },
+    {
+      "query": "โทร 1784 ไม่ติดแจ้งทางไหนได้อีก",
+      "expected_doc": "emergency_1784_line_report",
+      "actual": [
+        "emergency_1784_flood_report",
+        "emergency_1784_line_report"
+      ],
+      "top1": false,
+      "top3": true
+    },
+    {
+      "query": "ส่งพิกัดให้ ปภ. ยังไง",
+      "expected_doc": "emergency_1784_line_report",
+      "actual": [
+        "emergency_1784_line_report"
+      ],
+      "top1": true,
+      "top3": true
+    },
+    {
+      "query": "แอดไลน์ 1784 ยังไง",
+      "expected_doc": "emergency_1784_line_report",
+      "actual": [
+        "emergency_1784_line_report",
+        "emergency_1784_flood_report"
+      ],
+      "top1": true,
+      "top3": true
+    },
+    {
+      "query": "โทร 1669 ต้องบอกอะไรบ้าง",
+      "expected_doc": "emergency_1669_how_to_call",
+      "actual": [
+        "emergency_1669_how_to_call"
+      ],
+      "top1": true,
+      "top3": true
+    },
+    {
+      "query": "เรียกรถพยาบาลตอนน้ำท่วมยังไง",
+      "expected_doc": "emergency_1669_how_to_call",
+      "actual": [
+        "emergency_1669_how_to_call",
+        "mental_suicidal_thoughts",
+        "safety_help_electric_shock_victim"
+      ],
+      "top1": true,
+      "top3": true
+    },
+    {
+      "query": "โทร 1669 แล้วต้องทำอะไรต่อ",
+      "expected_doc": "emergency_1669_how_to_call",
+      "actual": [
+        "emergency_1669_how_to_call"
+      ],
+      "top1": true,
+      "top3": true
+    },
+    {
+      "query": "มีคนป่วยหนักในบ้านน้ำท่วมโทรเบอร์อะไร",
+      "expected_doc": "emergency_1669_how_to_call",
+      "actual": [
+        "emergency_1669_how_to_call"
+      ],
+      "top1": true,
+      "top3": true
+    },
+    {
+      "query": "แจ้ง 1669 ต้องเตรียมข้อมูลอะไร",
+      "expected_doc": "emergency_1669_how_to_call",
+      "actual": [
+        "emergency_1669_how_to_call",
+        "medical_dialysis_patients",
+        "safety_prepare_before_flood"
+      ],
+      "top1": true,
+      "top3": true
+    },
+    {
+      "query": "มีคนติดอยู่บนหลังคาบ้านน้ำท่วมแจ้งที่ไหน",
+      "expected_doc": "emergency_trapped_people_rescue_request",
+      "actual": [
+        "emergency_trapped_people_rescue_request",
+        "safety_trapped_in_building",
+        "safety_stay_home_during_flood"
+      ],
+      "top1": true,
+      "top3": true
+    },
+    {
+      "query": "ญาติติดอยู่ในบ้านน้ำท่วมติดต่อไม่ได้ทำยังไง",
+      "expected_doc": "emergency_trapped_people_rescue_request",
+      "actual": [
+        "emergency_trapped_people_rescue_request",
+        "safety_trapped_in_building",
+        "safety_stay_home_during_flood"
+      ],
+      "top1": true,
+      "top3": true
+    },
+    {
+      "query": "ขอกู้ภัยมาช่วยคนติดน้ำท่วม",
+      "expected_doc": "emergency_trapped_people_rescue_request",
+      "actual": [
+        "emergency_trapped_people_rescue_request",
+        "mental_helper_volunteer_selfcare"
+      ],
+      "top1": true,
+      "top3": true
+    },
+    {
+      "query": "ติดอยู่ในรถกลางน้ำขอความช่วยเหลือยังไง",
+      "expected_doc": "emergency_trapped_people_rescue_request",
+      "actual": [
+        "emergency_trapped_people_rescue_request",
+        "safety_trapped_in_building",
+        "emergency_1784_flood_report"
+      ],
+      "top1": true,
+      "top3": true
+    },
+    {
+      "query": "ช่วยส่งคนมารับที่บ้านหน่อยน้ำท่วมสูงมาก",
+      "expected_doc": "emergency_trapped_people_rescue_request",
+      "actual": [
+        "emergency_trapped_people_rescue_request"
+      ],
+      "top1": true,
+      "top3": true
+    },
+    {
+      "query": "เห็นคนตกน้ำต้องทำยังไง",
+      "expected_doc": "emergency_drowning_person_response",
+      "actual": [
+        "emergency_drowning_person_response"
+      ],
+      "top1": true,
+      "top3": true
+    },
+    {
+      "query": "ช่วยคนจมน้ำยังไงให้ปลอดภัย",
+      "expected_doc": "emergency_drowning_person_response",
+      "actual": [
+        "emergency_drowning_person_response",
+        "safety_drowning_prevention",
+        "safety_cleaning_house_after_flood"
+      ],
+      "top1": true,
+      "top3": true
+    },
+    {
+      "query": "เด็กจมน้ำช่วยขึ้นมาแล้วไม่หายใจทำไง",
+      "expected_doc": "emergency_drowning_person_response",
+      "actual": [
+        "emergency_drowning_person_response",
+        "safety_drowning_prevention",
+        "basic_infant_feeding"
+      ],
+      "top1": true,
+      "top3": true
+    },
+    {
+      "query": "มีคนถูกน้ำพัดไปแจ้งใคร",
+      "expected_doc": "emergency_drowning_person_response",
+      "actual": [
+        "emergency_drowning_person_response"
+      ],
+      "top1": true,
+      "top3": true
+    },
+    {
+      "query": "เจอสายไฟขาดตกน้ำท่วมแจ้งเบอร์อะไร",
+      "expected_doc": "emergency_electric_hazard_report",
+      "actual": [
+        "emergency_electric_hazard_report",
+        "safety_electric_leak_outdoor",
+        "emergency_hotline_overview"
+      ],
+      "top1": true,
+      "top3": true
+    },
+    {
+      "query": "เสาไฟล้มช่วงน้ำท่วมโทรแจ้งที่ไหน",
+      "expected_doc": "emergency_electric_hazard_report",
+      "actual": [
+        "emergency_electric_hazard_report",
+        "safety_electric_leak_outdoor",
+        "emergency_hotline_overview"
+      ],
+      "top1": true,
+      "top3": true
+    },
+    {
+      "query": "สงสัยไฟรั่วหน้าบ้านแจ้งใคร",
+      "expected_doc": "emergency_electric_hazard_report",
+      "actual": [
+        "emergency_electric_hazard_report",
+        "safety_electric_leak_outdoor",
+        "safety_return_home_after_flood"
+      ],
+      "top1": true,
+      "top3": true
+    },
+    {
+      "query": "ขอให้การไฟฟ้ามาตัดไฟบ้านน้ำท่วม",
+      "expected_doc": "emergency_electric_hazard_report",
+      "actual": [
+        "emergency_electric_hazard_report",
+        "safety_electricity_inside_home",
+        "safety_help_electric_shock_victim"
+      ],
+      "top1": true,
+      "top3": true
+    },
+    {
+      "query": "ต่างจังหวัดแจ้งไฟรั่วเบอร์ไหน",
+      "expected_doc": "emergency_electric_hazard_report",
+      "actual": [
+        "emergency_electric_hazard_report",
+        "safety_electric_leak_outdoor",
+        "emergency_hotline_overview"
+      ],
+      "top1": true,
+      "top3": true
+    },
+    {
+      "query": "น้ำท่วมยาหมดโทรเบอร์อะไร",
+      "expected_doc": "emergency_1330_healthcare_access",
+      "actual": [
+        "emergency_1330_healthcare_access",
+        "emergency_1669_how_to_call",
+        "emergency_mental_health_crisis_1323"
+      ],
+      "top1": true,
+      "top3": true
+    },
+    {
+      "query": "1330 ช่วยอะไรได้บ้างตอนน้ำท่วม",
+      "expected_doc": "emergency_1330_healthcare_access",
+      "actual": [
+        "emergency_1330_healthcare_access"
+      ],
+      "top1": true,
+      "top3": true
+    },
+    {
+      "query": "อพยพไปอยู่จังหวัดอื่นใช้บัตรทองได้ไหม",
+      "expected_doc": "emergency_1330_healthcare_access",
+      "actual": [
+        "emergency_1330_healthcare_access",
+        "safety_elderly_bedridden",
+        "emergency_1784_flood_report"
+      ],
+      "top1": true,
+      "top3": true
+    },
+    {
+      "query": "ผู้ป่วยติดเตียงน้ำท่วมขอให้ช่วยย้ายไปโรงพยาบาลโทรเบอร์ไหน",
+      "expected_doc": "emergency_1330_healthcare_access",
+      "actual": [
+        "emergency_1330_healthcare_access",
+        "safety_elderly_bedridden",
+        "medical_dialysis_patients"
+      ],
+      "top1": true,
+      "top3": true
+    },
+    {
+      "query": "1323 คือเบอร์อะไร",
+      "expected_doc": "emergency_mental_health_crisis_1323",
+      "actual": [
+        "emergency_mental_health_crisis_1323",
+        "emergency_hotline_overview",
+        "mental_when_to_seek_professional"
+      ],
+      "top1": true,
+      "top3": true
+    },
+    {
+      "query": "เครียดมากอยากคุยกับใครสักคนโทรเบอร์ไหน",
+      "expected_doc": "emergency_mental_health_crisis_1323",
+      "actual": [
+        "emergency_mental_health_crisis_1323",
+        "mental_children_warning_signs",
+        "mental_pfa_3s_helping_others"
+      ],
+      "top1": true,
+      "top3": true
+    },
+    {
+      "query": "ปรึกษาจิตแพทย์ฟรีตอนน้ำท่วมได้ที่ไหน",
+      "expected_doc": "emergency_mental_health_crisis_1323",
+      "actual": [
+        "emergency_mental_health_crisis_1323",
+        "mental_when_to_seek_professional"
+      ],
+      "top1": true,
+      "top3": true
+    },
+    {
+      "query": "น้องมีความคิดทำร้ายตัวเองโทรหาใคร",
+      "expected_doc": "emergency_mental_health_crisis_1323",
+      "actual": [
+        "mental_suicidal_thoughts",
+        "emergency_mental_health_crisis_1323",
+        "mental_self_care_10_ways"
+      ],
+      "top1": false,
+      "top3": true
+    }
+  ]
+}

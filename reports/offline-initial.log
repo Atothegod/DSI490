@@ -1,0 +1,31 @@
+....................................................................F... [ 68%]
+....F.........F........F.........                                        [100%]
+=================================== FAILURES ===================================
+_ test_grounding_resists_inferences_and_negations[life_threat-\u0e1a\u0e49\u0e32\u0e19\u0e08\u0e21\u0e19\u0e49\u0e33-None] _
+dspy-agent/tests/test_rules.py:65: in test_grounding_resists_inferences_and_negations
+    assert getattr(ex.risk_facts,field) is expected
+E   AssertionError: assert True is None
+E    +  where True = getattr(RiskFacts(life_threat=True, trapped=None, water_rising=None, unsafe_to_evacuate=None, cannot_self_evacuate=None, in_safe_place=None, basic_needs_unmet=None, essential_medication_risk=None), 'life_threat')
+E    +    where RiskFacts(life_threat=True, trapped=None, water_rising=None, unsafe_to_evacuate=None, cannot_self_evacuate=None, in_safe_place=None, basic_needs_unmet=None, essential_medication_risk=None) = Extraction(risk_facts=RiskFacts(life_threat=True, trapped=None, water_rising=None, unsafe_to_evacuate=None, cannot_sel...g=[], context_question=None, correction_acknowledgement=None, help_status='missing', help_evidence=None, question=None).risk_facts
+_ test_grounding_resists_inferences_and_negations[unsafe_to_evacuate-\u0e19\u0e49\u0e33\u0e22\u0e31\u0e07\u0e44\u0e21\u0e48\u0e16\u0e36\u0e07\u0e40\u0e2d\u0e27-None] _
+dspy-agent/tests/test_rules.py:65: in test_grounding_resists_inferences_and_negations
+    assert getattr(ex.risk_facts,field) is expected
+E   AssertionError: assert True is None
+E    +  where True = getattr(RiskFacts(life_threat=None, trapped=None, water_rising=None, unsafe_to_evacuate=True, cannot_self_evacuate=None, in_safe_place=None, basic_needs_unmet=None, essential_medication_risk=None), 'unsafe_to_evacuate')
+E    +    where RiskFacts(life_threat=None, trapped=None, water_rising=None, unsafe_to_evacuate=True, cannot_self_evacuate=None, in_safe_place=None, basic_needs_unmet=None, essential_medication_risk=None) = Extraction(risk_facts=RiskFacts(life_threat=None, trapped=None, water_rising=None, unsafe_to_evacuate=True, cannot_sel...g=[], context_question=None, correction_acknowledgement=None, help_status='missing', help_evidence=None, question=None).risk_facts
+_ test_grounding_resists_inferences_and_negations[essential_medication_risk-\u0e22\u0e32\u0e19\u0e35\u0e49\u0e44\u0e21\u0e48\u0e43\u0e0a\u0e48\u0e22\u0e32\u0e17\u0e35\u0e48\u0e02\u0e32\u0e14\u0e44\u0e21\u0e48\u0e44\u0e14\u0e49-None] _
+dspy-agent/tests/test_rules.py:65: in test_grounding_resists_inferences_and_negations
+    assert getattr(ex.risk_facts,field) is expected
+E   AssertionError: assert True is None
+E    +  where True = getattr(RiskFacts(life_threat=None, trapped=None, water_rising=None, unsafe_to_evacuate=None, cannot_self_evacuate=None, in_safe_place=None, basic_needs_unmet=None, essential_medication_risk=True), 'essential_medication_risk')
+E    +    where RiskFacts(life_threat=None, trapped=None, water_rising=None, unsafe_to_evacuate=None, cannot_self_evacuate=None, in_safe_place=None, basic_needs_unmet=None, essential_medication_risk=True) = Extraction(risk_facts=RiskFacts(life_threat=None, trapped=None, water_rising=None, unsafe_to_evacuate=None, cannot_sel...g=[], context_question=None, correction_acknowledgement=None, help_status='missing', help_evidence=None, question=None).risk_facts
+__________________ test_invalid_count_types_and_values[True] ___________________
+dspy-agent/tests/test_rules.py:76: in test_invalid_count_types_and_values
+    with pytest.raises(ValidationError):AffectedPeople(children=value)
+E   Failed: DID NOT RAISE ValidationError
+=========================== short test summary info ============================
+FAILED dspy-agent/tests/test_rules.py::test_grounding_resists_inferences_and_negations[life_threat-\u0e1a\u0e49\u0e32\u0e19\u0e08\u0e21\u0e19\u0e49\u0e33-None]
+FAILED dspy-agent/tests/test_rules.py::test_grounding_resists_inferences_and_negations[unsafe_to_evacuate-\u0e19\u0e49\u0e33\u0e22\u0e31\u0e07\u0e44\u0e21\u0e48\u0e16\u0e36\u0e07\u0e40\u0e2d\u0e27-None]
+FAILED dspy-agent/tests/test_rules.py::test_grounding_resists_inferences_and_negations[essential_medication_risk-\u0e22\u0e32\u0e19\u0e35\u0e49\u0e44\u0e21\u0e48\u0e43\u0e0a\u0e48\u0e22\u0e32\u0e17\u0e35\u0e48\u0e02\u0e32\u0e14\u0e44\u0e21\u0e48\u0e44\u0e14\u0e49-None]
+FAILED dspy-agent/tests/test_rules.py::test_invalid_count_types_and_values[True]
+4 failed, 101 passed in 0.89s
