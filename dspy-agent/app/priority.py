@@ -1,11 +1,11 @@
-"""Project-defined incident response priority, Ruleset 1.1.1 (not flood severity)."""
+"""Project-defined incident response priority, Ruleset 1.1.2 (not flood severity)."""
 from __future__ import annotations
 
 import re
 
 from .schemas import CasePriority, Extraction, RiskFacts, now_bkk, requested_help_from_text
 
-RULESET_VERSION = "1.1.1"
+RULESET_VERSION = "1.1.2"  # 1.1.2: clause-scoped hedge/question/condition grounding; rule table unchanged
 INSUFFICIENT_REASON = "ข้อมูลไม่เพียงพอสำหรับการประเมิน"
 
 # Evidence must report the fact itself; age, family roles and drug names alone
@@ -20,7 +20,11 @@ _ANCHORS = {
     "basic_needs_unmet": r"ขาด|หมด|ไม่มี|ไม่พอ|ไม่เหลือ|ยังไม่ได้|ต้องการ|ขอ",
     "essential_medication_risk": r"(?:ยา|อุปกรณ์|เครื่อง|ออกซิเจน).{0,60}(?:ขาดไม่ได้|อันตรายร้ายแรง|จำเป็นต่อชีวิต|เสียชีวิต)|(?:ขาดไม่ได้|อันตรายร้ายแรง|จำเป็นต่อชีวิต).{0,40}(?:ยา|อุปกรณ์|เครื่อง|ออกซิเจน)",
 }
-_UNCERTAIN = re.compile(r"ไม่รู้|ไม่ทราบ|ไม่แน่ใจ|สมมติ|อาจจะ|น่าจะ|เสี่ยงที่จะ")
+# "ไม่รู้สึกตัว" (unconscious) and "ไม่รู้จะทำยังไง" (panic) are not uncertainty.
+_UNCERTAIN = re.compile(r"ไม่รู้(?!สึก|จะทำ|ต้องทำ)|ไม่ทราบ|ไม่แน่ใจ|สมมติ|อาจจะ|น่าจะ|เสี่ยงที่จะ")
+_QUESTION = re.compile(r"ไหม|หรือเปล่า|หรือไม่|[?？]")
+_PROPERTY_DROWNING = r"(?:บ้าน|รถ|ถนน|สิ่งของ|ทรัพย์สิน)จมน้ำ"
+_PERSON_DROWNING = r"คนจมน้ำ|พ่อจมน้ำ|แม่จมน้ำ|ลูกจมน้ำ|เด็กจมน้ำ|ผมจมน้ำ"
 _BASIC_ITEMS = re.compile(r"อาหาร|น้ำดื่ม|ยา|สิ่งจำเป็น|ของจำเป็น|อุปกรณ์การแพทย์|นม|ผ้าอ้อม")
 _FALSE_REPORTS = {
     "life_threat": r"ไม่มี(?:ภาวะคุกคามชีวิต|อาการฉุกเฉิน|คนหมดสติ|คนจมน้ำ)|ไม่ได้(?:จมน้ำ|หมดสติ|บาดเจ็บสาหัส)",
@@ -32,6 +36,30 @@ _FALSE_REPORTS = {
     "basic_needs_unmet": r"ไม่(?:ได้)?ขาด|มี.{0,30}(?:อาหาร|น้ำดื่ม|สิ่งจำเป็น).{0,20}(?:เพียงพอ|ครบ)|ไม่มีสิ่งจำเป็นที่ขาด",
     "essential_medication_risk": r"ไม่ใช่ยาที่ขาดไม่ได้|ขาดยา.{0,20}ไม่(?:มี)?อันตราย|ไม่มียาที่ขาดไม่ได้|ไม่(?:ได้)?มีความเสี่ยงร้ายแรง",
 }
+
+
+def _anchor_clauses(name: str, quote: str) -> list[str]:
+    """The whitespace-delimited clause around each anchor match."""
+    clauses = []
+    for m in re.finditer(_ANCHORS[name], quote):
+        start = re.search(r"\S*$", quote[:m.start()]).start()
+        end = m.end() + re.match(r"\S*", quote[m.end():]).end()
+        clauses.append(quote[start:end])
+    return clauses
+
+
+def _clause_asserts(name: str, clause: str) -> bool:
+    """A hedge, question or condition only cancels the clause it is in."""
+    if _UNCERTAIN.search(clause) or _QUESTION.search(clause):
+        return False
+    if name != "essential_medication_risk" and re.search(r"ถ้า|หาก", clause):
+        return False
+    if name == "life_threat":
+        if re.search(_PROPERTY_DROWNING, clause) and not re.search(_PERSON_DROWNING, clause):
+            return False
+        if re.search(r"กลัวว่า|เสี่ยง", clause):
+            return False
+    return True
 
 
 def grounded_risk_update(ex: Extraction, text: str, question: str | None = None) -> tuple[RiskFacts, dict[str, str]]:
@@ -64,12 +92,15 @@ def grounded_risk_update(ex: Extraction, text: str, question: str | None = None)
                 value, quote = "none", denial[0]
         if value is None or value == "unknown" or not quote or quote not in text:
             continue
-        if _UNCERTAIN.search(quote) or re.search(r"ไหม|หรือเปล่า|หรือไม่|[?？]", quote):
-            continue
-        if name == "life_threat" and re.search(r"(?:บ้าน|รถ|ถนน|สิ่งของ|ทรัพย์สิน)จมน้ำ", quote) and not re.search(r"คนจมน้ำ|พ่อจมน้ำ|แม่จมน้ำ|ลูกจมน้ำ|เด็กจมน้ำ|ผมจมน้ำ", quote):
-            continue
-        if name != "essential_medication_risk" and re.search(r"ถ้า|หาก", quote):
-            continue
+        anchored_true = (name in RiskFacts.model_fields and value is True
+                         and any(_clause_asserts(name, c) for c in _anchor_clauses(name, quote)))
+        if not anchored_true:
+            if _UNCERTAIN.search(quote) or _QUESTION.search(quote):
+                continue
+            if name == "life_threat" and re.search(_PROPERTY_DROWNING, quote) and not re.search(_PERSON_DROWNING, quote):
+                continue
+            if name != "essential_medication_risk" and re.search(r"ถ้า|หาก", quote):
+                continue
         if name == "needs_answer":
             short_none = (value == "none" and re.fullmatch(r"(?:ไม่มี|ไม่ต้องการ|ไม่)(?:ครับ|ค่ะ|คะ)?", quote)
                           and question and re.search(r"ต้องการ|ความช่วยเหลือ", question))
@@ -93,7 +124,9 @@ def grounded_risk_update(ex: Extraction, text: str, question: str | None = None)
                 continue
             if value is False and not false_report and not short_negative:
                 continue
-            if name == "life_threat" and value is True and re.search(r"ถ้า|หาก|กลัวว่า|เสี่ยง|ไม่(?:ได้)?(?:หมดสติ|จมน้ำ|บาดเจ็บสาหัส)", quote):
+            if name == "life_threat" and value is True and re.search(r"ไม่(?:ได้)?(?:หมดสติ|จมน้ำ|บาดเจ็บสาหัส)", quote):
+                continue
+            if name == "life_threat" and value is True and not anchored_true and re.search(r"ถ้า|หาก|กลัวว่า|เสี่ยง", quote):
                 continue
         kept[name], evidence[name] = value, quote
     return RiskFacts(**{k: v for k, v in kept.items() if k in RiskFacts.model_fields}), evidence

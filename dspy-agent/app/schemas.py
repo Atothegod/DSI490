@@ -14,7 +14,7 @@ from typing import Literal
 
 from pydantic import BaseModel, ConfigDict, Field, StrictBool, StrictInt, field_validator, model_validator
 
-SCHEMA_VERSION = "4.0"  # incident_priority: level + reason; Ruleset 1.1.1
+SCHEMA_VERSION = "4.0"  # incident_priority: level + reason; Ruleset 1.1.2
 BANGKOK_TZ = timezone(timedelta(hours=7), name="Asia/Bangkok")
 _HELP_REQUEST = re.compile(r"ต้องการ(?!อะไร|ไหม)|อยาก(?:ให้ช่วย|ได้|ปรึกษา|อพยพ|กลับ)|ขอ(?:ความช่วยเหลือ|เรือ|อาหาร|น้ำ|ยา|คน|รถ|อพยพ|ปรึกษา)|ช่วย(?:พา|อพยพ|ส่ง|หา|ดู|แนะนำ|เรื่อง)|ปรึกษา")
 _HELP_NEGATION = re.compile(r"(?:ไม่\s*|ไม่อยาก\s*|ไม่ต้องการ\s*|ไม่ได้)$")
@@ -250,7 +250,7 @@ class CasePriority(StrictModel):
     level: PriorityLevel = PriorityLevel.MEDIUM
     reason: str
     rule_id: str
-    ruleset_version: str = "1.1.1"
+    ruleset_version: str = "1.1.2"
     evaluated_at: datetime
 
     @model_validator(mode="before")
