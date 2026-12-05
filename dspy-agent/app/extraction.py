@@ -278,12 +278,15 @@ def _counts_in_incident(text: str) -> dict[str, tuple[int, str]]:
     if (incident_clauses(text) or re.search(
             r"อีกบ้าน|คนละบ้าน|หรือ|ประมาณ|ราว\s*ๆ|น่าจะ|ไม่แน่ใจ|ไม่มี|ไม่ใช่|ถ้า|หาก|สมมติ", text)):
         return {}
-    counts = {}
+    counts, leftover = {}, text
     for match in _COUNT_IN_INCIDENT.finditer(text):
         group = _ROLE_GROUPS[match["role"]]
         if group in counts:
             return {}
         counts[group] = (int(match["count"]), match["evidence"])
+        leftover = leftover.replace(match["evidence"], " ", 1)
+    if counts and re.search(r"(?:" + _ROLES + r")\S{0,12}\s*\d+\s*(?:คน|ราย|ท่าน)", leftover):
+        return {}  # "ตาติดเตียง 1 คน" next to "ผู้ใหญ่ 2 คน": do not count part of the household
     total = reported_total(text)
     if total is not None and total != sum(count for count, _ in counts.values()):
         return {}
