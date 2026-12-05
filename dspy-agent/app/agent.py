@@ -37,7 +37,7 @@ from .case import (
     summary_text,
     version_snapshot,
 )
-from .extraction import (Extractor, elderly_in_incident, ground, is_medical_or_distress, proposed_people, replaced_person,
+from .extraction import (Extractor, added_people_unknown, elderly_in_incident, ground, is_medical_or_distress, proposed_people, replaced_person,
                          explicit_count_list, is_people_addition, reported_total, incident_clauses)
 from .knowledge import KBDoc, KnowledgeBase
 from .priority import RULESET_VERSION, active_seizure, evaluate_priority, merge_facts_with_holds
@@ -288,6 +288,25 @@ class Agent1:
             if not case.hotlines_given:
                 self._brief_channels(case, reply, "emergency_after")
             self._continue(case, reply)
+            return self._finish(user, case, reply)
+
+        if case and case.pending_question == "people_group":
+            group = re.fullmatch(r"(ผู้ใหญ่|เด็ก|ผู้สูงอายุ|คนแก่|ผู้พิการ|หญิงตั้งครรภ์|คนท้อง)(?:ครับ|ค่ะ|คะ|จ้า)?", f.text.strip())
+            if group and (case.pending_people_label or "").isdigit():
+                return self._text(user, f"มี{group[1]}เพิ่มอีก {case.pending_people_label} คน",
+                                  message_id=message_id, reply=reply, selected=True)
+        added = (added_people_unknown(f.text) if case and case.incident.problem
+                 and case.pending_question != "affected_people_confirmation" else None)
+        if added:
+            # "มีคนอีกหนึ่งคน" (owner, HTML chat 2026-12-06): ask the group, then add and resume.
+            case.last_user_at = now_bkk()
+            case.pending_question = "people_group"
+            case.pending_people_label = str(added)
+            case.touch(changed=True)
+            ref = f"{added}:{case.case_id}:{case.draft_rev}"
+            reply.add(self.t["people_group"].format(n=added))
+            reply.quick_replies = [QuickReply(label=AFFECTED_LABELS_TH[g] if g != "other" else "ผู้ใหญ่",
+                                              data=f"people_group={g}:{ref}") for g in AFFECTED_GROUPS]
             return self._finish(user, case, reply)
 
         if case and re.search(r"มีคนอยู่ด้วย\s*\d+", f.text):
@@ -1333,6 +1352,14 @@ class Agent1:
             self._data_changed(case)
             self._continue(case, reply)
             return self._finish(user, case, reply)
+        if key == "people_group":
+            parts = value.split(":")
+            if (len(parts) != 4 or not case or parts[0] not in AFFECTED_GROUPS or not parts[1].isdigit()
+                    or parts[2] != case.case_id or parts[3] != str(case.draft_rev)):
+                reply.add(self.t["stale_button"])
+                return self._finish(user, case, reply)
+            label = "ผู้ใหญ่" if parts[0] == "other" else AFFECTED_LABELS_TH[parts[0]]
+            return self._text(user, f"มี{label}เพิ่มอีก {parts[1]} คน", selected=True)
         if key == "request_help":
             parts=value.split(":")
             texts={"food":"ต้องการอาหารและน้ำดื่ม", "boat":"ต้องการเรือช่วยอพยพ", "consult":"อยากปรึกษา", "unsure":"ยังไม่แน่ใจว่าต้องการอะไร"}

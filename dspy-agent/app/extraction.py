@@ -236,6 +236,25 @@ def proposed_people(text: str) -> dict[str, int] | None:
     return counts
 
 
+_ADDED_UNKNOWN = re.compile(r"(?:มี)?(?:คน)?(?:อยู่ด้วย)?(?:เพิ่ม)?อีก(?:(?P<n>\d+|" + _WORD_NUMBER.pattern
+                            + r")คน|คน(?:นึง|หนึ่ง)?)(?:ครับ|ค่ะ|คะ|นะ|จ้า)*")
+
+
+def added_people_unknown(text: str) -> int | None:
+    """ "มีคนอีกหนึ่งคน": more people with no group named (owner, HTML chat 2026-12-06)."""
+    compact = re.sub(r"\s+", "", text)
+    if (re.search(_ROLES, compact) or re.search(r"ถ้า|หาก|ไหม|หรือ|[?？]", compact)
+            or not re.search(r"มี|เพิ่ม", compact)):  # a bare "อีกคน" answers "same person or another?"
+        return None
+    match = _ADDED_UNKNOWN.fullmatch(compact)
+    if not match:
+        return None
+    if not match["n"]:
+        return 1
+    n = int(match["n"]) if match["n"].isdigit() else _word_number(match["n"])
+    return n if n and 0 < n <= 50 else None
+
+
 def elderly_in_incident(text: str) -> dict[str, int] | None:
     """Propose distinct relatives explicitly described as affected in one incident."""
     if re.search(r"คนละบ้าน|อีกบ้าน|ไม่ใช่|เปลี่ยนเป็น|แทน|ถ้า|หาก", text):
