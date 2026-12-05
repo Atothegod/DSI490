@@ -95,7 +95,55 @@ PIPELINE_GRANTS = (
 MIGRATIONS = (
     ("0001", "baseline tables and pipeline views v1-v4"),
     ("0002", "SELECT on the pipeline contract for the pipeline roles that exist"),
+    ("0003", "pending_turns: messages received during a model outage, assessed later in order"),
 )
+# Holds references only (message_id); the text stays in case_raw_messages under the data policy.
+_PENDING_TURNS = """CREATE TABLE IF NOT EXISTS pending_turns (
+    message_id TEXT PRIMARY KEY, user_ref TEXT NOT NULL, seq INTEGER NOT NULL, status TEXT NOT NULL,
+    attempts INTEGER NOT NULL, next_at TEXT NOT NULL, created_at TEXT NOT NULL, updated_at TEXT NOT NULL,
+    last_error TEXT)"""
+
+
+class _Pending:
+    """pending_turns operations, mixed into Store. Statuses: queued, processing, done, failed."""
+
+    def pending_add(self, message_id: str, user_ref: str, *, attempts: int, next_at: str, error: str | None) -> None:
+        now = now_bkk().isoformat()
+        with self.transaction() as c:
+            seq = self._exec(c, "SELECT COALESCE(MAX(seq), 0) + 1 FROM pending_turns WHERE user_ref=?",
+                             (user_ref,)).fetchone()[0]
+            self._exec(c, "INSERT INTO pending_turns VALUES (?,?,?,?,?,?,?,?,?) ON CONFLICT(message_id) DO NOTHING",
+                       (message_id, user_ref, seq, "queued", attempts, next_at, now, now, error))
+
+    def pending_queued(self, user_ref: str) -> list[tuple[str, int]]:
+        with self.transaction() as c:
+            return [tuple(r) for r in self._exec(
+                c, "SELECT message_id, attempts FROM pending_turns WHERE user_ref=? AND status IN ('queued','processing') "
+                   "ORDER BY seq", (user_ref,)).fetchall()]
+
+    def pending_due_users(self, now: str, stale_before: str) -> list[str]:
+        """Users whose oldest held message is due. A claim left by a crashed worker is queued again."""
+        with self.transaction() as c:
+            self._exec(c, "UPDATE pending_turns SET status='queued' WHERE status='processing' AND updated_at<=?",
+                       (stale_before,))
+            return [r[0] for r in self._exec(
+                c, "SELECT p.user_ref FROM pending_turns p WHERE p.status='queued' AND p.next_at<=? AND p.seq="
+                   "(SELECT MIN(q.seq) FROM pending_turns q WHERE q.user_ref=p.user_ref AND q.status='queued') "
+                   "ORDER BY p.created_at", (now,)).fetchall()]
+
+    def pending_claim(self, message_id: str) -> bool:
+        with self.transaction() as c:
+            return self._exec(c, "UPDATE pending_turns SET status='processing', updated_at=? "
+                                 "WHERE message_id=? AND status='queued'",
+                              (now_bkk().isoformat(), message_id)).rowcount == 1
+
+    def pending_set(self, message_id: str, status: str, *, attempts: int | None = None,
+                    next_at: str | None = None, error: str | None = None) -> None:
+        with self.transaction() as c:
+            self._exec(c, "UPDATE pending_turns SET status=?, attempts=COALESCE(?, attempts), "
+                          "next_at=COALESCE(?, next_at), last_error=COALESCE(?, last_error), updated_at=? "
+                          "WHERE message_id=?",
+                       (status, attempts, next_at, error, now_bkk().isoformat(), message_id))
 
 
 class _Inbox:
@@ -145,7 +193,7 @@ class _Inbox:
 
 
 
-class Store(_Inbox):
+class Store(_Inbox, _Pending):
     def __init__(self, url: str = "sqlite:///:memory:", *, pool_size: int | None = None,
                  pool_timeout: float | None = None, statement_timeout_ms: int | None = None,
                  application_name: str = "dsi490-agent1"):
@@ -175,6 +223,7 @@ class Store(_Inbox):
                               "(version TEXT PRIMARY KEY, description TEXT NOT NULL, applied_at TEXT NOT NULL)")
                 self._migrate_0001(c)
                 self._migrate_0002(c)
+                self._exec(c, _PENDING_TURNS)  # 0003
                 for version, description in MIGRATIONS:
                     self._exec(c, "INSERT INTO schema_migrations VALUES (?,?,?) ON CONFLICT(version) DO NOTHING",
                                (version, description, now_bkk().isoformat()))

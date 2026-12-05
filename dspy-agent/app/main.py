@@ -193,6 +193,14 @@ def send_reminders(agent: Agent1, store: Store) -> None:
             push_line(line_user_id, TurnOutput(output_text=text, case_id=case_id))
 
 
+def drain_held(agent: Agent1, store: Store, now=None) -> None:
+    """Messages held during a Gemini outage are assessed when due; answers go out by push."""
+    for user_ref, output in agent.drain_due(now=now, hold=user_locks.hold):
+        line_user_id = store.line_id(user_ref)
+        if line_user_id and os.getenv("LINE_CHANNEL_ACCESS_TOKEN"):
+            push_line(line_user_id, output)
+
+
 @asynccontextmanager
 async def lifespan(app: FastAPI):
     if is_production():
@@ -235,6 +243,10 @@ async def lifespan(app: FastAPI):
                 recover_inbox()
             except Exception as exc:
                 log.error("inbox recovery failed: %s", type(exc).__name__)
+            try:
+                drain_held(app.state.agent, app.state.store)
+            except Exception as exc:
+                log.error("held message job failed: %s", type(exc).__name__)
             if tick % 4:
                 continue
             try:
