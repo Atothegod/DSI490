@@ -81,5 +81,6 @@ def test_unconscious_report_is_critical_with_emergency_channels():
 
 
 def test_ruleset_version_bumped_for_changed_grounding():
-    assert RULESET_VERSION == '1.1.2'
-    assert evaluate_priority(RiskFacts(), {}).ruleset_version == '1.1.2'
+    # 1.1.2 introduced this grounding change; later rulesets must keep a bumped version.
+    assert RULESET_VERSION not in {'1.1.1'}
+    assert evaluate_priority(RiskFacts(), {}).ruleset_version == RULESET_VERSION

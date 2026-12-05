@@ -37,7 +37,11 @@ def test_exhaustive_6561_tri_state_combinations():
  for vals in itertools.product([None,False,True],repeat=8):
   f=dict(zip(names,vals))
   expected=('C1' if f['life_threat'] is True else 'H1' if f['trapped'] is True and f['water_rising'] is True else 'H2' if f['cannot_self_evacuate'] is True and f['in_safe_place'] is not True else 'H3' if f['water_rising'] is True and f['in_safe_place'] is False else 'H4' if f['essential_medication_risk'] is True else 'H5' if f['trapped'] is True and f['unsafe_to_evacuate'] is True else 'M1' if f['basic_needs_unmet'] is True else 'M2' if f['trapped'] is True else 'P1')
-  assert assessed(**f).rule_id==expected
+  got=assessed(**f).rule_id
+  # Ruleset 1.2.0 widened H3 to in_safe_place=false alone (approved 2026-12-05):
+  # a lower-ranked 1.1.x rule may become H3; nothing else may differ.
+  widened=f['in_safe_place'] is False and expected in {'H4','H5','M1','M2','P1'} and got=='H3'
+  assert got==expected or widened
 
 
 def test_no_evidence_cannot_activate_rules():

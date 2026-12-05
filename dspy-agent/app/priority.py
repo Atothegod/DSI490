@@ -1,41 +1,84 @@
-"""Project-defined incident response priority, Ruleset 1.1.2 (not flood severity)."""
+"""Project-defined incident response priority, Ruleset 1.2.0 (not flood severity)."""
 from __future__ import annotations
 
 import re
 
 from .schemas import CasePriority, Extraction, RiskFacts, now_bkk, requested_help_from_text
 
-RULESET_VERSION = "1.1.2"  # 1.1.2: clause-scoped hedge/question/condition grounding; rule table unchanged
+RULESET_VERSION = "1.2.0"  # 1.2.0: C2, C3, H6-H8, widened H3/H5/M2; 1.1.2: clause-scoped hedges
 INSUFFICIENT_REASON = "ข้อมูลไม่เพียงพอสำหรับการประเมิน"
 
 # Evidence must report the fact itself; age, family roles and drug names alone
 # cannot support a risk fact. This is a conservative gate, not a clinical model.
 _ANCHORS = {
-    "life_threat": r"จมน้ำ|หมดสติ|ไม่รู้สึกตัว|ไม่หายใจ|หายใจ(?:ไม่ออก|ลำบากรุนแรง|ลำบากมาก)|บาดเจ็บสาหัส|เลือดออกไม่หยุด|เสียเลือดมาก|ตกเลือด|ชัก|ภาวะคุกคามชีวิต|อาการฉุกเฉิน",
+    "life_threat": r"จมน้ำ|หมดสติ|ไม่รู้สึกตัว|ไม่ตอบสนอง|ไม่หายใจ|หายใจ(?:ไม่ออก|ลำบากรุนแรง|ลำบากมาก)|บาดเจ็บสาหัส|เลือดออกไม่หยุด|เสียเลือดมาก|ตกเลือด|ชัก|ไฟ(?:ฟ้า)?(?:ดูด|ช็อต|ช๊อต)|ภาวะคุกคามชีวิต|อาการฉุกเฉิน",
     "trapped": r"ออกมาได้แล้ว|ออกจากบ้านได้แล้ว|ติด(?:อยู่|ค้าง|ในบ้าน|บ้าน)|ออก(?:จาก[^ ]{0,25})?ไม่ได้|ออกไม่ไหว",
     "water_rising": r"น้ำ.{0,20}(?:เพิ่ม|ขึ้น|สูงขึ้น)|ระดับน้ำ.{0,15}(?:เพิ่ม|ขึ้น)",
-    "unsafe_to_evacuate": r"น้ำ.{0,15}(?:เอว|อก|คอ|เหนือหัว|เชี่ยว|ไหลแรง)|กระแสน้ำแรง|อันตราย.{0,15}อพยพ|อพยพ.{0,15}(?:อันตราย|ไม่ปลอดภัย)",
+    "unsafe_to_evacuate": r"น้ำ.{0,15}(?:เอว|อก|คอ|เหนือหัว|เชี่ยว|ไหลแรง)|กระแสน้ำแรง|อันตราย.{0,15}อพยพ|อพยพ.{0,15}(?:อันตราย|ไม่ปลอดภัย)|ไฟ(?:ฟ้า)?รั่ว|สายไฟ.{0,15}(?:ขาด|ตก|แช่|จม|ลงน้ำ)|(?:บ้าน|ตึก|อาคาร|สะพาน|ถนน|กำแพง).{0,10}(?:พัง|ถล่ม|ทรุด|ขาด)",
     "cannot_self_evacuate": r"ติดเตียง|เดินไม่ได้|เดินไม่ไหว|อพยพ(?:เอง)?ไม่ได้|เคลื่อนย้าย(?:เอง)?ไม่ได้|ช่วย(?:เหลือ)?ตัวเองไม่ได้",
-    "in_safe_place": r"ทุกคน.{0,40}(?:ปลอดภัย|น้ำไม่ถึง)|ทั้งหมด.{0,40}(?:ปลอดภัย|น้ำไม่ถึง)|ยังไม่(?:อยู่ในจุด)?ปลอดภัย|ไม่ได้อยู่ในจุดปลอดภัย|ไม่อยู่ในจุดปลอดภัย|น้ำถึงตัว",
+    "in_safe_place": r"ทุกคน.{0,40}(?:ปลอดภัย|น้ำไม่ถึง)|ทั้งหมด.{0,40}(?:ปลอดภัย|น้ำไม่ถึง)|ยังไม่(?:อยู่ในจุด)?ปลอดภัย|ไม่ได้อยู่ในจุดปลอดภัย|ไม่อยู่ในจุดปลอดภัย|น้ำถึงตัว|(?:บ้าน|ตรงนี้|ที่นี่|ที่พัก|จุดนี้|ที่อยู่).{0,10}ไม่ปลอดภัย",
     "basic_needs_unmet": r"ขาด|หมด|ไม่มี|ไม่พอ|ไม่เหลือ|ยังไม่ได้|ต้องการ|ขอ",
     "essential_medication_risk": r"(?:ยา|อุปกรณ์|เครื่อง|ออกซิเจน).{0,60}(?:ขาดไม่ได้|อันตรายร้ายแรง|จำเป็นต่อชีวิต|เสียชีวิต)|(?:ขาดไม่ได้|อันตรายร้ายแรง|จำเป็นต่อชีวิต).{0,40}(?:ยา|อุปกรณ์|เครื่อง|ออกซิเจน)",
+    # 1.2.0 facts. Vulnerable groups alone never satisfy these anchors.
+    "no_escape_route": r"ไม่มีทาง(?:หนี|ออก|ไป)|หมดทางหนี|หนี(?:ไป(?:ไหน|ที่ไหน))?ไม่ได้|ไม่มีที่(?:สูง|หนี|ให้หนี|ไป)|ขึ้น(?:หลังคา|ที่สูง|ชั้น(?:สอง|บน))ไม่ได้",
+    "imminent_danger": r"น้ำ.{0,15}(?:ถึงคอ|ท่วมหัว|เหนือหัว|มิดหัว|ท่วมมิด|ถึงหลังคา|ถึงเพดาน)|น้ำถึงตัว|(?:บ้าน|ตึก|อาคาร|หลังคา).{0,10}(?:กำลัง(?:จะ)?)?(?:พัง|ถล่ม|ทรุด)|กำลังจะ(?:จม|ถูกน้ำพัด|โดนน้ำพัด)|จะ(?:จมน้ำ|ตาย)แล้ว",
+    "missing_in_danger": r"น้ำ(?:พัด|ซัด).{0,10}(?:หาย|ไป)|ตกน้ำ.{0,20}(?:หาย|ไม่โผล่|ไม่เจอ)|จมน้ำ.{0,10}(?:หาย|ไม่โผล่|ไม่เจอ)|หายไป(?:ใน|กับ)(?:กระแส)?น้ำ",
+    "missing_person": r"(?:พ่อ|แม่|ลูก|ยาย|ปู่|ย่า|เด็ก|น้อง|พี่|สามี|ภรรยา|เมีย|ผัว|หลาน|ป้า|ลุง|เพื่อน|คน)\S{0,10}หาย(?:ไป|ตัว)|ติดต่อ\S{0,4}(?:พ่อ|แม่|ลูก|ยาย|ปู่|ย่า|น้อง|พี่|สามี|ภรรยา|หลาน|ป้า|ลุง|เพื่อน|ครอบครัว|ญาติ)\S{0,8}(?:ไม่ได้|ไม่ติด)|โทรหา\S{0,10}ไม่ติด|ตามหา\S{0,15}ไม่เจอ|ขาดการติดต่อ|ไม่รู้ว่า.{0,15}อยู่(?:ที่)?ไหน",
+    "unaccompanied_child": r"(?:เด็ก|ลูก|หลาน|น้อง).{0,30}(?:อยู่(?:บ้าน)?(?:คนเดียว|ลำพัง)|ไม่มีผู้ใหญ่)|(?:อยู่ลำพัง|อยู่คนเดียว).{0,10}เด็ก",
+    "needs_evacuation": r"(?:ต้องการ|ต้อง|อยาก|ขอ)(?:ให้ช่วย)?(?:อพยพ|ย้ายออก|ออกจาก(?:บ้าน|ที่นี่|ตรงนี้)|ไปจุดปลอดภัย|ไปศูนย์อพยพ)|(?:ขอ|ต้องการ)เรือ|ช่วยพา.{0,15}ออก",
 }
 # "ไม่รู้สึกตัว" (unconscious) and "ไม่รู้จะทำยังไง" (panic) are not uncertainty.
-_UNCERTAIN = re.compile(r"ไม่รู้(?!สึก|จะทำ|ต้องทำ)|ไม่ทราบ|ไม่แน่ใจ|สมมติ|อาจจะ|น่าจะ|เสี่ยงที่จะ")
+_UNCERTAIN = re.compile(r"ไม่รู้(?!สึก|จะทำ|ต้องทำ|ว่า.{0,15}อยู่(?:ที่)?ไหน)|ไม่ทราบ|ไม่แน่ใจ|สมมติ|อาจจะ|น่าจะ|เสี่ยงที่จะ")
 _QUESTION = re.compile(r"ไหม|หรือเปล่า|หรือไม่|[?？]")
 _PROPERTY_DROWNING = r"(?:บ้าน|รถ|ถนน|สิ่งของ|ทรัพย์สิน)จมน้ำ"
 _PERSON_DROWNING = r"คนจมน้ำ|พ่อจมน้ำ|แม่จมน้ำ|ลูกจมน้ำ|เด็กจมน้ำ|ผมจมน้ำ"
 _BASIC_ITEMS = re.compile(r"อาหาร|น้ำดื่ม|ยา|สิ่งจำเป็น|ของจำเป็น|อุปกรณ์การแพทย์|นม|ผ้าอ้อม")
 _FALSE_REPORTS = {
-    "life_threat": r"ไม่มี(?:ภาวะคุกคามชีวิต|อาการฉุกเฉิน|คนหมดสติ|คนจมน้ำ)|ไม่ได้(?:จมน้ำ|หมดสติ|บาดเจ็บสาหัส)",
+    "life_threat": r"ไม่มี(?:ภาวะคุกคามชีวิต|อาการฉุกเฉิน|คนหมดสติ|คนจมน้ำ)|ไม่ได้(?:จมน้ำ|หมดสติ|บาดเจ็บสาหัส)|(?<!ไม่)(?<!ยังไม่)(?:ฟื้นแล้ว|รู้สึกตัว(?:ดี)?แล้ว|ได้สติแล้ว|หายใจ(?:ได้)?(?:ปกติ|สะดวก)(?:แล้ว)?|หายใจได้แล้ว)",
     "trapped": r"ไม่ได้ติด|ไม่ติด|ไม่มีคนติด|ออก(?:มา|จากบ้าน)?ได้(?:แล้ว)?",
     "water_rising": r"น้ำ.{0,20}(?:ไม่(?:ได้)?(?:เพิ่ม|สูงขึ้น|ขึ้น)|คงที่|ลดลง)",
     "unsafe_to_evacuate": r"อพยพได้อย่างปลอดภัย|ไม่มีอันตราย.{0,15}อพยพ|น้ำ.{0,12}ยังไม่ถึงเอว",
     "cannot_self_evacuate": r"อพยพเองได้|เดินได้เอง|ช่วย(?:เหลือ)?ตัวเองได้",
-    "in_safe_place": r"ยังไม่(?:อยู่ในจุด)?ปลอดภัย|ไม่ได้อยู่ในจุดปลอดภัย|ไม่อยู่ในจุดปลอดภัย|น้ำถึงตัว",
+    "in_safe_place": r"ยังไม่(?:อยู่ในจุด)?ปลอดภัย|ไม่ได้อยู่ในจุดปลอดภัย|ไม่อยู่ในจุดปลอดภัย|น้ำถึงตัว|(?:บ้าน|ตรงนี้|ที่นี่|ที่พัก|จุดนี้|ที่อยู่).{0,10}ไม่ปลอดภัย",
     "basic_needs_unmet": r"ไม่(?:ได้)?ขาด|มี.{0,30}(?:อาหาร|น้ำดื่ม|สิ่งจำเป็น).{0,20}(?:เพียงพอ|ครบ)|ไม่มีสิ่งจำเป็นที่ขาด",
-    "essential_medication_risk": r"ไม่ใช่ยาที่ขาดไม่ได้|ขาดยา.{0,20}ไม่(?:มี)?อันตราย|ไม่มียาที่ขาดไม่ได้|ไม่(?:ได้)?มีความเสี่ยงร้ายแรง",
+    "essential_medication_risk": r"ไม่ใช่ยาที่ขาดไม่ได้|ขาดยา.{0,20}ไม่(?:มี)?อันตราย|ไม่มียาที่ขาดไม่ได้|ไม่(?:ได้)?มีความเสี่ยงร้ายแรง|ได้ยา(?:แล้ว|ครบแล้ว)",
+    "no_escape_route": r"(?<!ไม่)มีทาง(?:หนี|ออก)|(?<!ไม่)(?:หนี|ขึ้น(?:หลังคา|ที่สูง|ชั้น(?:สอง|บน)))ได้",
+    "imminent_danger": r"น้ำ.{0,15}ยังไม่ถึง(?:คอ|ตัว|หลังคา)|(?:บ้าน|ตึก|อาคาร|หลังคา).{0,10}ไม่(?:ได้)?(?:พัง|ถล่ม|ทรุด)",
+    "missing_in_danger": r"เจอ(?:ตัว)?แล้ว|ช่วยขึ้นมาได้|กลับมาแล้ว",
+    "missing_person": r"เจอ(?:ตัว)?แล้ว|เจอ\S{0,8}แล้ว|ติดต่อได้แล้ว|โทรติดแล้ว|กลับมาแล้ว",
+    "unaccompanied_child": r"มีผู้ใหญ่(?:อยู่)?ด้วย|ไม่ได้อยู่(?:คนเดียว|ลำพัง)|อยู่กับ(?:พ่อ|แม่|ผู้ใหญ่|ยาย|ตา|ปู่|ย่า|ญาติ)",
+    "needs_evacuation": r"ไม่(?:ต้องการ|ต้อง|อยาก)(?:ให้ช่วย)?(?:อพยพ|ย้าย|ออก)|ไม่ขอเรือ",
 }
+
+# Answers to the system's own 1.2.0 assessment questions (question text, fact,
+# answer meaning true, answer meaning false). Other short answers stay unknown.
+_POLITE_END = r"(?:ครับ|ค่ะ|คะ|ค่า|จ้า)?"
+_ASKED = (
+    ("no_escape_route", r"หนีไปที่สูง", r"(?:หนี)?ไม่ได้(?:แล้ว)?|ไม่มี(?:ทาง)?", r"(?:ยัง)?(?:หนี)?ได้"),
+    ("imminent_danger", r"อันตรายที่อาจถึงชีวิต", r"ใช่|มี", r"ไม่มี|ไม่|เปล่า"),
+    ("unsafe_to_evacuate", r"ทางออก.{0,30}อันตราย", r"ใช่|มี", r"ไม่มี|ไม่|เปล่า"),
+)
+MEDICAL_FACTS = ("life_threat", "essential_medication_risk")
+
+# life_threat: negations and recoveries cancel only the same person + symptom,
+# and only earlier statements; a later report of danger stays in force.
+_PERSON = r"พ่อ|แม่|ลูก|ยาย|ปู่|ย่า|เด็ก|น้อง|พี่|สามี|ภรรยา|เมีย|ผัว|หลาน|ป้า|ลุง|เพื่อน|ผม|หนู|ฉัน|ดิฉัน"
+_LT_SYMPTOMS = {
+    "drowning": r"จมน้ำ",
+    "unconscious": r"หมดสติ|ไม่รู้สึกตัว|ไม่ตอบสนอง|สลบ",
+    "breathing": r"ไม่หายใจ|หายใจ(?:ไม่ออก|ลำบากรุนแรง|ลำบากมาก)",
+    "bleeding": r"บาดเจ็บสาหัส|เลือดออกไม่หยุด|เสียเลือดมาก|ตกเลือด",
+    "seizure": r"ชัก",
+    "electric": r"ไฟ(?:ฟ้า)?(?:ดูด|ช็อต|ช๊อต)",
+    "general": r"ภาวะคุกคามชีวิต|อาการฉุกเฉิน",
+}
+_LT_RECOVERY = {
+    "unconscious": r"ฟื้น|รู้สึกตัว(?:ดี)?แล้ว|ได้สติ",
+    "breathing": r"หายใจ(?:ได้|ปกติ|สะดวก)",
+    "drowning": r"(?:ช่วย|ดึง)ขึ้นมาได้|ขึ้นมาได้แล้ว",
+}
+_LT_NEGATION = re.compile(r"ไม่(?:ได้|มี(?:ใคร|คน)?)?\S{0,3}$")
+_LT_UNIVERSAL = re.compile(r"ไม่มี(?:ใคร|คน)\S{0,3}$")
 
 
 def _anchor_clauses(name: str, quote: str) -> list[str]:
@@ -62,6 +105,47 @@ def _clause_asserts(name: str, clause: str) -> bool:
     return True
 
 
+def _life_threat_active(quote: str) -> bool:
+    """True when some person still has a reported life-threatening symptom."""
+    state: dict[tuple[str | None, str], bool] = {}
+    person = None
+
+    def cancel(who, symptom, universal):
+        for key in list(state):
+            if key[1] == symptom and (universal or who is None or key[0] is None or key[0] == who):
+                state[key] = False
+
+    for clause in filter(None, re.split(r"\s+|(?=แต่)|(?=ส่วน)", quote)):
+        found = re.search(_PERSON, clause)
+        if found:
+            person = found[0]
+        for symptom, pattern in _LT_SYMPTOMS.items():
+            for m in re.finditer(pattern, clause):
+                before = clause[:m.start()]
+                if _LT_NEGATION.search(before):
+                    cancel(person, symptom, bool(_LT_UNIVERSAL.search(before)))
+                elif _clause_asserts("life_threat", clause):
+                    state[(person, symptom)] = True
+        for symptom, pattern in _LT_RECOVERY.items():
+            for m in re.finditer(pattern, clause):
+                if not re.search(r"ไม่\S{0,2}$", clause[:m.start()]):
+                    cancel(person, symptom, False)
+    return any(state.values())
+
+
+def _asked_answer(text: str, question: str | None) -> tuple[str, bool] | None:
+    if not question:
+        return None
+    answer = re.sub(r"\s+", "", text)
+    for name, asked, yes, no in _ASKED:
+        if re.search(asked, question):
+            if re.fullmatch(f"(?:{yes}){_POLITE_END}", answer):
+                return name, True
+            if re.fullmatch(f"(?:{no}){_POLITE_END}", answer):
+                return name, False
+    return None
+
+
 def grounded_risk_update(ex: Extraction, text: str, question: str | None = None) -> tuple[RiskFacts, dict[str, str]]:
     """Keep only facts supported by an exact quote from the latest message.
 
@@ -69,7 +153,12 @@ def grounded_risk_update(ex: Extraction, text: str, question: str | None = None)
     answer never clears an existing fact and never becomes false.
     """
     kept, evidence = {}, {}
+    asked = _asked_answer(text, question)
+    if asked:
+        kept[asked[0]], evidence[asked[0]] = asked[1], text
     for name in [*RiskFacts.model_fields, "needs_answer"]:
+        if asked and name == asked[0]:
+            continue
         value = ex.needs_answer if name == "needs_answer" else getattr(ex.risk_facts, name)
         quote = ex.risk_fact_evidence.get(name, "").strip()
         if (name in RiskFacts.model_fields and value is not None and not quote and len(text) <= 600
@@ -91,6 +180,11 @@ def grounded_risk_update(ex: Extraction, text: str, question: str | None = None)
             if denial:
                 value, quote = "none", denial[0]
         if value is None or value == "unknown" or not quote or quote not in text:
+            continue
+        if name == "life_threat" and value is True and quote in text and re.search(_ANCHORS[name], quote):
+            # Negation, recovery and hedges are judged per person, symptom and time.
+            if _life_threat_active(quote):
+                kept[name], evidence[name] = value, quote
             continue
         anchored_true = (name in RiskFacts.model_fields and value is True
                          and any(_clause_asserts(name, c) for c in _anchor_clauses(name, quote)))
@@ -124,6 +218,8 @@ def grounded_risk_update(ex: Extraction, text: str, question: str | None = None)
                 continue
             if value is False and not false_report and not short_negative:
                 continue
+            if name == "life_threat" and value is False and _life_threat_active(quote):
+                continue
             if name == "life_threat" and value is True and re.search(r"ไม่(?:ได้)?(?:หมดสติ|จมน้ำ|บาดเจ็บสาหัส)", quote):
                 continue
             if name == "life_threat" and value is True and not anchored_true and re.search(r"ถ้า|หาก|กลัวว่า|เสี่ยง", quote):
@@ -132,41 +228,86 @@ def grounded_risk_update(ex: Extraction, text: str, question: str | None = None)
     return RiskFacts(**{k: v for k, v in kept.items() if k in RiskFacts.model_fields}), evidence
 
 
+def merge_facts_with_holds(current: RiskFacts, current_evidence: dict[str, str], ex: Extraction,
+                           text: str, question: str | None = None
+                           ) -> tuple[RiskFacts, dict[str, str], dict[str, str]]:
+    """Apply grounded updates. Unknown never lowers a fact. Evidence that a
+    medical risk has ended is held (returned separately) until the reporter
+    confirms it; the current value and evidence stay in force meanwhile."""
+    update, quotes = grounded_risk_update(ex, text, question)
+    values, merged, held = current.model_dump(), dict(current_evidence), {}
+    for name, quote in quotes.items():
+        if name not in RiskFacts.model_fields:
+            merged[name] = quote
+            continue
+        new = getattr(update, name)
+        if name in MEDICAL_FACTS and values.get(name) is True and new is False:
+            held[name] = quote
+            continue
+        values[name], merged[name] = new, quote
+    return RiskFacts(**values), merged, held
+
+
 def merge_facts(current: RiskFacts, current_evidence: dict[str, str], ex: Extraction,
                 text: str, question: str | None = None) -> tuple[RiskFacts, dict[str, str]]:
-    update, quotes = grounded_risk_update(ex, text, question)
-    values = current.model_dump()
-    for name in quotes:
-        if name in RiskFacts.model_fields:
-            values[name] = getattr(update, name)
-    return RiskFacts(**values), {**current_evidence, **quotes}
+    facts, evidence, _held = merge_facts_with_holds(current, current_evidence, ex, text, question)
+    return facts, evidence
+
+
+_REASONS = {
+    "C2": "ไม่มีทางหนีและมีอันตรายต่อชีวิตใกล้เกิดขึ้น",
+    "C3": "มีผู้สูญหายจากเหตุคุกคามชีวิตโดยตรง",
+    "H1": "ติดอยู่ในที่พักและระดับน้ำกำลังสูงขึ้น",
+    "H2": "มีผู้ที่อพยพเองไม่ได้และยังไม่อยู่ในจุดปลอดภัย",
+    "H3": "จุดที่อยู่ตอนนี้ไม่ปลอดภัย",
+    "H4": "ขาดยาหรืออุปกรณ์การแพทย์ที่จำเป็นและมีความเสี่ยงร้ายแรง",
+    "H5": "ต้องออกจากที่พักแต่ทางอพยพไม่ปลอดภัย",
+    "H6": "มีเด็กอยู่ลำพังโดยไม่มีผู้ใหญ่ดูแล",
+    "H7": "มีผู้สูญหายหรือติดต่อไม่ได้ ยังไม่ทราบความปลอดภัย",
+    "H8": "ไม่มีทางหนีและยังไม่ยืนยันว่าอยู่ในจุดปลอดภัย",
+    "M2": "ติดอยู่หรือต้องการอพยพ แต่ไม่มีรายงานความเสี่ยงเพิ่มเติม",
+    "L1": "ทุกคนอยู่ในจุดปลอดภัยและไม่มีความต้องการเร่งด่วน",
+}
+_LEVELS = {"C": "critical", "H": "high", "M": "medium", "L": "low", "P": "medium"}
+
+
+def rule_for(f: dict, no_need: bool = False) -> str:
+    """Ruleset 1.2.0 core over evidenced tri-state facts (None = unknown).
+    First matching rule wins; only H2 and H8 accept unknown safe-place status."""
+    t = lambda k: f.get(k) is True  # noqa: E731
+    if t("life_threat"): return "C1"  # noqa: E701
+    if t("no_escape_route") and t("imminent_danger"): return "C2"  # noqa: E701
+    if t("missing_in_danger"): return "C3"  # noqa: E701
+    if t("trapped") and t("water_rising"): return "H1"  # noqa: E701
+    if t("cannot_self_evacuate") and f.get("in_safe_place") is not True: return "H2"  # noqa: E701
+    if f.get("in_safe_place") is False: return "H3"  # noqa: E701
+    if t("essential_medication_risk"): return "H4"  # noqa: E701
+    if t("unsafe_to_evacuate") and (t("trapped") or t("needs_evacuation")): return "H5"  # noqa: E701
+    if t("unaccompanied_child"): return "H6"  # noqa: E701
+    if t("missing_person"): return "H7"  # noqa: E701
+    if t("no_escape_route") and f.get("in_safe_place") is not True: return "H8"  # noqa: E701
+    if t("basic_needs_unmet"): return "M1"  # noqa: E701
+    if t("trapped") or t("needs_evacuation"): return "M2"  # noqa: E701
+    if f.get("in_safe_place") is True and no_need: return "L1"  # noqa: E701
+    return "P1"
 
 
 def evaluate_priority(facts: RiskFacts, evidence: dict[str, str], *, now=None) -> CasePriority:
-    """First matching rule wins. Only H2 explicitly allows unknown safe-place status."""
     # Defense in depth: an unsupported value cannot participate in a rule.
-    facts = RiskFacts(**{name: value for name, value in facts.model_dump().items()
-                        if evidence.get(name)})
-    level, rule, reason = "medium", "P1", INSUFFICIENT_REASON
-    if facts.life_threat is True:
-        level, rule, reason = "critical", "C1", "พบภาวะคุกคามชีวิต: " + evidence["life_threat"]
-    elif facts.trapped is True and facts.water_rising is True:
-        level, rule, reason = "high", "H1", "ติดอยู่ในที่พักและระดับน้ำกำลังสูงขึ้น"
-    elif facts.cannot_self_evacuate is True and facts.in_safe_place is not True:
-        level, rule, reason = "high", "H2", "มีผู้ที่อพยพเองไม่ได้และยังไม่อยู่ในจุดปลอดภัย"
-    elif facts.water_rising is True and facts.in_safe_place is False:
-        level, rule, reason = "high", "H3", "ระดับน้ำกำลังสูงขึ้นและยังไม่อยู่ในจุดปลอดภัย"
-    elif facts.essential_medication_risk is True:
-        level, rule, reason = "high", "H4", "ขาดยาหรืออุปกรณ์การแพทย์ที่จำเป็นและมีความเสี่ยงร้ายแรง"
-    elif facts.trapped is True and facts.unsafe_to_evacuate is True:
-        level, rule, reason = "high", "H5", "ติดอยู่ในที่พักและสภาพน้ำไม่ปลอดภัยต่อการอพยพ"
-    elif facts.basic_needs_unmet is True:
-        level, rule, reason = "medium", "M1", "ขาดสิ่งจำเป็น: " + evidence["basic_needs_unmet"]
-    elif facts.trapped is True:
-        level, rule, reason = "medium", "M2", "ติดอยู่ในที่พัก แต่ไม่มีรายงานความเสี่ยงเพิ่มเติม"
-    elif facts.in_safe_place is True and bool(re.search(r"ไม่ต้องการ|ไม่ขอ|ไม่มีความต้องการ|ไม่ต้องช่วย", evidence.get("needs_answer", "")) or re.fullmatch(r"(?:ไม่มี|ไม่)(?:ครับ|ค่ะ|คะ)?", evidence.get("needs_answer", ""))):
-        level, rule, reason = "low", "L1", "ทุกคนอยู่ในจุดปลอดภัยและไม่มีความต้องการเร่งด่วน"
-    return CasePriority(level=level, reason=reason, rule_id=rule,
+    supported = {name: value for name, value in facts.model_dump().items() if evidence.get(name)}
+    needs = evidence.get("needs_answer", "")
+    no_need = bool(re.search(r"ไม่ต้องการ|ไม่ขอ|ไม่มีความต้องการ|ไม่ต้องช่วย", needs)
+                   or re.fullmatch(r"(?:ไม่มี|ไม่)(?:ครับ|ค่ะ|คะ)?", needs))
+    rule = rule_for(supported, no_need)
+    if rule == "P1":
+        reason = INSUFFICIENT_REASON
+    elif rule == "C1":
+        reason = "พบภาวะคุกคามชีวิต: " + evidence["life_threat"]
+    elif rule == "M1":
+        reason = "ขาดสิ่งจำเป็น: " + evidence["basic_needs_unmet"]
+    else:
+        reason = _REASONS[rule]
+    return CasePriority(level=_LEVELS[rule[0]], reason=reason, rule_id=rule,
                         ruleset_version=RULESET_VERSION, evaluated_at=now or now_bkk())
 
 

@@ -1,3 +1,4 @@
+from app.priority import RULESET_VERSION
 import os,json,uuid
 from concurrent.futures import ThreadPoolExecutor
 import pytest
@@ -52,7 +53,7 @@ def test_only_confirmed_public_contract(db):
  assert set(row['incident_priority'])=={'level','reason'}
  assert row['confirmed_at']
  assert not any(k in json.dumps(row,ensure_ascii=False) for k in ('risk_fact_evidence','ruleset_version','evaluated_at','first_name','phone_number'))
- assert db.events(c.case_id,'priority_evaluated')[-1]['ruleset_version']=='1.1.2'
+ assert db.events(c.case_id,'priority_evaluated')[-1]['ruleset_version']==RULESET_VERSION
  # A draft edit cannot alter the last confirmed snapshot.
  loaded=db.load_case(c.case_id);loaded.incident.problem='แก้ไขใหม่';db.save_case(loaded)
  assert db.pipeline_rows()[0]==row

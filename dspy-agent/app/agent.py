@@ -36,7 +36,7 @@ from .case import (
 from .extraction import (Extractor, ground, is_medical_or_distress, proposed_people, replaced_person,
                          explicit_count_list, is_people_addition, reported_total, incident_clauses)
 from .knowledge import KBDoc, KnowledgeBase
-from .priority import evaluate_priority, merge_facts
+from .priority import evaluate_priority, merge_facts_with_holds
 from .privacy import FilterResult, filter_text, normalize_text
 from .response import ResponseGenerator, FORBIDDEN, ADVICE_WORDS
 from .schemas import (
@@ -69,6 +69,14 @@ DRAFT_REMINDER_AFTER = timedelta(minutes=30)
 SUMMARY_MESSAGES = 3
 # คำถามเติมบริบทของปัญหาถามได้ไม่เกินนี้ต่อเคส ครบแล้วพักเรื่องรายละเอียด (ไม่ถือว่าครบ) ไปเก็บข้อมูลอื่นต่อ
 MAX_CONTEXT_ASKS = 3
+# Ruleset 1.2.0 follow-ups. Never ask water depth; only direction, escape and hazards.
+NO_ESCAPE_Q = "ตอนนี้ยังหนีไปที่สูงหรือจุดปลอดภัยได้ไหมคะ?"
+IMMINENT_Q = "ตอนนี้มีอันตรายที่อาจถึงชีวิตเร็ว ๆ นี้ไหมคะ เช่น บ้านกำลังพัง หรือกำลังจะถูกน้ำพัด?"
+ROUTE_Q = "ทางออกไปจุดปลอดภัยมีอันตรายไหมคะ เช่น กระแสน้ำแรง หรือไฟฟ้ารั่ว?"
+DOWNGRADE_Q = {
+    "life_threat": "ขอยืนยันนะคะ ตอนนี้ผู้ที่มีอาการฉุกเฉินรู้สึกตัวดีและหายใจปกติแล้วใช่ไหมคะ?",
+    "essential_medication_risk": "ขอยืนยันนะคะ ตอนนี้ไม่มีความเสี่ยงร้ายแรงจากการขาดยาหรืออุปกรณ์แล้วใช่ไหมคะ?",
+}
 # ตอบรับข้อความรอ ("โอเค" "เดี๋ยวนะ") ได้ไม่เกินนี้ต่อช่อง หลังจากนั้นถือว่าไม่ได้ตอบ จึงไม่วนตอบซ้ำ
 FILLER_ACK_LIMIT = 3
 NAME_SLOTS = (SlotName.FIRST_NAME, SlotName.LAST_NAME)
@@ -179,6 +187,16 @@ class Agent1:
             reply.quick_replies = [QuickReply(label=clause.split('ที่')[0][:16], data=f"incident_focus={i}:{message_id}")
                                    for i,clause in enumerate(clauses[:4])]
             return self._finish(user, None, reply)
+
+        if case and case.pending_question == "downgrade_confirm" and case.pending_downgrade:
+            answer = re.sub(r"\s+", "", f.text)
+            choice = ("yes" if re.fullmatch(r"(?:ใช่|ใช่แล้ว|ถูกต้อง|ยืนยัน)(?:ครับ|ค่ะ|คะ)?", answer)
+                      else "no" if re.fullmatch(r"(?:ไม่ใช่|ไม่|ยังไม่|ยัง)(?:ครับ|ค่ะ|คะ)?", answer) else None)
+            if choice:
+                self._resolve_downgrade(case, choice == "yes", reply)
+                return self._finish(user, case, reply)
+            # Any other message: keep the current level and continue normally.
+            self._clear_downgrade(case, confirmed=False)
 
         if case and case.pending_question == "reuse_contact":
             answer = re.sub(r"\s+", "", f.text)
@@ -295,6 +313,9 @@ class Agent1:
         if ex.case_intent == CaseIntent.RELOCATE:
             case.expect_relocation = True
         self._merge(case, ex, f)
+        if case.pending_downgrade and case.pending_question != "downgrade_confirm":
+            self._ask_downgrade(case, reply)
+            return self._finish(user, case, reply)
         if re.search(r"(?:อยาก|ขอ|แค่).*ปรึกษา|ปรึกษาก่อน", f.text):
             case.consultation_active = True
         if MessageIntent.QUESTION in ex.intents and re.search(r"แผล|ไข้|ป่วย|เจ็บ|ปวด|บวม|ยา", f.text):
@@ -485,8 +506,10 @@ class Agent1:
         case.conversation_summary = "\n".join(recent[-SUMMARY_MESSAGES:])
 
         # Priority รายเคส (ข้อ 7.1): สะสมข้อเท็จจริงแล้วประเมินด้วยโค้ดทุกครั้งที่ข้อความเปลี่ยน draft
-        case.priority_facts, case.risk_fact_evidence = merge_facts(
+        case.priority_facts, case.risk_fact_evidence, held = merge_facts_with_holds(
             case.priority_facts, case.risk_fact_evidence, ex, f.text, risk_question)
+        if held:
+            case.pending_downgrade = {**case.pending_downgrade, **held}
         self._refresh_priority(case)
         # Non-medical flood intake already has sufficient meaning when the
         # incident, current situation and requested help are evidenced. Counts,
@@ -508,6 +531,62 @@ class Agent1:
                  case.priority_facts.model_dump(), dict(case.risk_fact_evidence))
         if after != before:
             self._data_changed(case)
+
+    def _ask_downgrade(self, case: Case, reply: Reply) -> None:
+        """Medical risk ended per the reporter: confirm before lowering priority."""
+        case.pending_question = "downgrade_confirm"
+        self.store.add_event(case.case_id, "priority_downgrade_requested", {
+            "facts": sorted(case.pending_downgrade), "level": case.priority.level.value,
+            "rule_id": case.priority.rule_id, "ruleset_version": case.priority.ruleset_version})
+        reply.add(" ".join(DOWNGRADE_Q[n] for n in sorted(case.pending_downgrade) if n in DOWNGRADE_Q)
+                  + " ระหว่างนี้ยังถือว่าเร่งด่วนเหมือนเดิมค่ะ")
+        ref = f"{case.case_id}:{case.draft_rev}"
+        reply.quick_replies = [QuickReply(label=self.labels["yes"], data=f"downgrade=yes:{ref}"),
+                               QuickReply(label=self.labels["no"], data=f"downgrade=no:{ref}")]
+
+    def _clear_downgrade(self, case: Case, *, confirmed: bool) -> None:
+        self.store.add_event(case.case_id, "priority_downgrade_resolved",
+                             {"facts": sorted(case.pending_downgrade), "confirmed": confirmed})
+        case.pending_downgrade = {}
+        if case.pending_question == "downgrade_confirm":
+            case.pending_question = None
+
+    def _resolve_downgrade(self, case: Case, confirmed: bool, reply: Reply) -> None:
+        if confirmed:
+            facts = case.priority_facts.model_dump()
+            for name, quote in case.pending_downgrade.items():
+                facts[name] = False
+                case.risk_fact_evidence[name] = quote
+            case.priority_facts = type(case.priority_facts)(**facts)
+            self._refresh_priority(case)
+            reply.add("รับทราบค่ะ ปรับข้อมูลตามที่ยืนยันแล้ว หากอาการกลับมาแย่ลง แจ้งได้ทันทีนะคะ")
+        else:
+            reply.add("รับทราบค่ะ ยังถือว่าเร่งด่วนเหมือนเดิมนะคะ")
+        self._clear_downgrade(case, confirmed=confirmed)
+        if confirmed:
+            self._data_changed(case)
+        self._continue(case, reply)
+
+    def _probe_risk(self, case: Case, reply: Reply) -> bool:
+        """Ask once about escape, imminent danger or route hazards (never depth)."""
+        f, asked = case.priority_facts, case.conversation_context.asked_questions
+        candidates = []
+        if case.priority.rule_id == "H8":
+            candidates.append(("imminent_danger", IMMINENT_Q))
+        if case.priority.rule_id == "M2":
+            candidates.append(("unsafe_to_evacuate", ROUTE_Q))
+            if f.trapped is True:
+                candidates.append(("no_escape_route", NO_ESCAPE_Q))
+        for name, question in candidates:
+            if getattr(f, name) is not None or question in asked:
+                continue
+            case.pending_question = "assessment:" + name
+            case.context_question = question
+            asked.append(question)
+            case.intake_status = IntakeStatus.COLLECTING
+            reply.add(question)
+            return True
+        return False
 
     def _is_critical(self, case: Case) -> bool:
         return case.priority.level == PriorityLevel.CRITICAL
@@ -710,6 +789,8 @@ class Agent1:
             ref = f"{case.case_id}:{case.draft_rev}"
             reply.quick_replies = [QuickReply(label=label, data=f"request_help={key}:{ref}") for key,label in (
                 ("food", "อาหารและน้ำดื่ม"), ("boat", "เรือช่วยอพยพ"), ("consult", "ปรึกษาเบื้องต้น"), ("unsure", "ยังไม่แน่ใจ"))]
+            return
+        if self._probe_risk(case, reply):
             return
         # Complete the meaning of problem before asking contact/location slots,
         # with a cap and never the same question twice. When out of questions,
@@ -972,6 +1053,16 @@ class Agent1:
                 target.intake_status = IntakeStatus.COLLECTING
                 reply.add(self.t["edit_prompt"])
             return self._finish(user, target, reply)
+        if key == "downgrade":
+            choice, _, ref = value.partition(":")
+            target_id, _, rev = ref.partition(":")
+            if (case is None or case.case_id != target_id or str(case.draft_rev) != rev
+                    or case.pending_question != "downgrade_confirm" or not case.pending_downgrade
+                    or choice not in {"yes", "no"}):
+                reply.add(self.t["stale_button"])
+                return self._finish(user, case, reply)
+            self._resolve_downgrade(case, choice == "yes", reply)
+            return self._finish(user, case, reply)
         if key == "location_choice" and case is not None and case.pending_location is not None:
             loc = case.pending_location
             case.pending_location = None

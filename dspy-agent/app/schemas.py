@@ -14,7 +14,7 @@ from typing import Literal
 
 from pydantic import BaseModel, ConfigDict, Field, StrictBool, StrictInt, field_validator, model_validator
 
-SCHEMA_VERSION = "4.0"  # incident_priority: level + reason; Ruleset 1.1.2
+SCHEMA_VERSION = "4.0"  # incident_priority: level + reason; Ruleset 1.2.0
 BANGKOK_TZ = timezone(timedelta(hours=7), name="Asia/Bangkok")
 _HELP_REQUEST = re.compile(r"ต้องการ(?!อะไร|ไหม)|อยาก(?:ให้ช่วย|ได้|ปรึกษา|อพยพ|กลับ)|ขอ(?:ความช่วยเหลือ|เรือ|อาหาร|น้ำ|ยา|คน|รถ|อพยพ|ปรึกษา)|ช่วย(?:พา|อพยพ|ส่ง|หา|ดู|แนะนำ|เรื่อง)|ปรึกษา")
 _HELP_NEGATION = re.compile(r"(?:ไม่\s*|ไม่อยาก\s*|ไม่ต้องการ\s*|ไม่ได้)$")
@@ -243,6 +243,13 @@ class RiskFacts(StrictModel):
     in_safe_place: StrictBool | None = None
     basic_needs_unmet: StrictBool | None = None
     essential_medication_risk: StrictBool | None = None
+    # Ruleset 1.2.0 (additive; unknown by default so old drafts load unchanged)
+    no_escape_route: StrictBool | None = None
+    imminent_danger: StrictBool | None = None
+    missing_in_danger: StrictBool | None = None
+    missing_person: StrictBool | None = None
+    unaccompanied_child: StrictBool | None = None
+    needs_evacuation: StrictBool | None = None
 
 
 class CasePriority(StrictModel):
@@ -250,7 +257,7 @@ class CasePriority(StrictModel):
     level: PriorityLevel = PriorityLevel.MEDIUM
     reason: str
     rule_id: str
-    ruleset_version: str = "1.1.2"
+    ruleset_version: str = "1.2.0"
     evaluated_at: datetime
 
     @model_validator(mode="before")

@@ -77,11 +77,13 @@ class Case(StrictModel):
     context_question: str | None = None
     context_paused: bool = False  # ถามรายละเอียดครบเพดานแล้วยังไม่ครบ: หยุดถาม ไม่ถือว่าครบ แจ้งผู้ใช้ครั้งเดียว
 
-    # Priority ตาม Ruleset 1.1.1: tri-state facts และหลักฐานราย fact เก็บภายใน
+    # Priority ตาม Ruleset 1.2.0: tri-state facts และหลักฐานราย fact เก็บภายใน
     priority: CasePriority = Field(default_factory=initial_priority)
     priority_facts: RiskFacts = Field(default_factory=RiskFacts)
     risk_fact_evidence: dict[str, str] = Field(default_factory=dict)
     emergency_notified: bool = False
+    # Ruleset 1.2.0: medical downgrades wait for the reporter's confirmation {fact: quote}
+    pending_downgrade: dict[str, str] = Field(default_factory=dict)
     pending_contact_name: list[str] | None = None
     pending_people_confirmation: AffectedPeople | None = None
     pending_people_label: str | None = None
