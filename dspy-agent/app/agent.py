@@ -279,6 +279,11 @@ class Agent1:
             case.touch(changed=True)
             # Still required (owner 14:41/14:42): paused until the user sends something new.
             case.slots[unable_slot].paused_rev = case.draft_rev
+            if unable_slot == SlotName.FIRST_NAME and not case.personal.last_name:
+                # "ไม่สะดวกบอกชื่อ" covers the whole name: asking the surname next made
+                # the following message ("ฝนตกต่อ") the surname.
+                case.slots[SlotName.LAST_NAME].unable = True
+                case.slots[SlotName.LAST_NAME].paused_rev = case.draft_rev
             reply.add(self.t["slot_unable"].format(label=SLOT_LABELS_TH[unable_slot]))
             if not case.hotlines_given:
                 self._brief_channels(case, reply, "emergency_after")

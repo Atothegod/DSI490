@@ -26,6 +26,23 @@ def test_a_name_given_later_with_an_intro_is_still_taken(tmp_path):
     assert store.load_case(c.case_id).personal.first_name == "สมหญิง"
 
 
+def test_declining_the_name_also_covers_the_surname(tmp_path):
+    # Found by the webhook end-to-end harness: with both names missing, the decline paused
+    # only the first name, the bot asked the surname next and "ฝนตกต่อ" became the surname.
+    a, store = agent(tmp_path, extractor=lambda *args: Extraction())
+    c = case_at(a, store, "medium", FULL.model_copy(update={"first_name": None, "last_name": None}))
+    c.pending_question = "first_name"
+    store.save_case(c)
+    out = a.handle("u", text="ไม่สะดวกบอกชื่อ")
+    assert out.pending_question != "last_name"
+    a.handle("u", text="ฝนตกต่อ")
+    personal = store.load_case(c.case_id).personal
+    assert personal.first_name is None and personal.last_name is None
+    a.handle("u", text="ชื่อสมหญิง ใจดีค่ะ")
+    personal = store.load_case(c.case_id).personal
+    assert (personal.first_name, personal.last_name) == ("สมหญิง", "ใจดี")
+
+
 # Bug 3: "ส่งหมุดใหม่สองครั้งแล้วกดปุ่มใต้หมุดแรก ระบบใช้พิกัดจากหมุดที่สอง"
 def test_the_button_under_a_pin_uses_that_pin(tmp_path):
     a, store = agent(tmp_path)
