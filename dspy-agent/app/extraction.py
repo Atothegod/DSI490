@@ -305,6 +305,10 @@ def replaced_person(text: str) -> tuple[str, str] | None:
     if match:
         return match[2], match[1]
     match = re.search(r"(?:แก้|เปลี่ยน)จาก\s*(?:คุณ)?(" + roles + r")\s*เป็น\s*(?:คุณ)?(" + roles + r")", text)
+    if match:
+        return match[1], match[2]
+    # "ไม่ใช่แม่ค่ะ เป็นพ่อ", "ไม่ใช่แม่ คือพ่อ"
+    match = re.search(r"ไม่ใช่\s*(?:คุณ)?(" + roles + r")\s*(?:ครับ|ค่ะ|คะ)?\s*(?:แต่)?(?:เป็น|คือ)\s*(?:คุณ)?(" + roles + r")", text)
     return (match[1], match[2]) if match else None
 
 

@@ -143,6 +143,22 @@ class Reply:
             self.parts.append(text)
 
 
+_ROLE_COMPOUND = {"แม่": r"น้ำ|บ้าน|ค้า|ครัว|ทัพ|ข่าย|เหล็ก|กุญแจ|พิมพ์|แบบ|ไก่", "ตา": r"ย|ม|ก|ข่าย|ราง|ลาย|มัว",
+                  "ลูก": r"ค้า|ความ|หนี้|บอล|เห็บ|น้ำ|ศิษย์|จ้าง|ชิ้น", "พ่อ": r"ค้า|ครัว|บ้าน", "ย่า": r"น",
+                  "ปู่": r"ทวด"}
+_ROLE_PREFIX = ("ส่วน", "และ", "กับ", "ว่า", "คือ", "คุณ", "ทั้ง", "ของ", "เป็น", "ให้")
+
+
+def swap_person(text: str, old: str, new: str) -> str:
+    """Replace a family role word, not the same letters inside "แม่น้ำ" or "ตาย"."""
+    def one(m: re.Match) -> str:
+        before, after = text[:m.start()], text[m.end():]
+        starts = not before or not re.match(r"[\u0e00-\u0e7f]", before[-1]) or before.endswith(_ROLE_PREFIX)
+        compound = _ROLE_COMPOUND.get(old)
+        return new if starts and not (compound and re.match(compound, after)) else m[0]
+    return re.sub(re.escape(old), one, text)
+
+
 class Agent1:
     def __init__(self, store: Store, knowledge: KnowledgeBase, *, extractor: ExtractFn | None = None,
                  generator: ResponseGenerator | None = None, templates_path: Path = APP_DIR / "templates_th.json"):
@@ -591,10 +607,16 @@ class Agent1:
                     answer.question = answer.question.replace(old, new)
             # Correct the current rendering, while raw messages/evidence retain
             # the user's original words and explicit correction for audit.
-            if case.problem_display and old not in case.problem_display and new in case.problem_display:
-                pass  # The extractor already produced the corrected current rendering.
-            elif prior_problem:
-                case.problem_display = prior_problem.replace(old, new)
+            # The prior account with the person swapped: a model rendering of the
+            # correction alone drops details that are still correct (owner bug 17:57).
+            if prior_problem:
+                case.problem_display = swap_person(prior_problem, old, new)
+            # The level reason must name the same person as the summary. The quote
+            # keeps the user's words with the swap and the correction itself.
+            for name, quote in list(case.risk_fact_evidence.items()):
+                swapped = swap_person(quote, old, new)
+                if swapped != quote:
+                    case.risk_fact_evidence[name] = f"{swapped} (แก้ไข: {f.text})"
             case.context_complete = False
             if not ex.context_question:
                 case.context_question = None
