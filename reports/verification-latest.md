@@ -1,4 +1,6 @@
-# Phase 3 verification (2026-12-05)
+# Phase 3 verification (2026-12-05, re-run 2026-12-06 02:40)
+
+Re-run on commit 5d4cdac after migration 0005: **30/30 pass**. The only script change: `schema_migrations recorded` now expects 0001-0005.
 
 **Result: 30/30 Phase 3 checks pass. Go-live is blocked only by owner items: KB approval, the #14 option and production secrets. Production deploy is not approved.**
 

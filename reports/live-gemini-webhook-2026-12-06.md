@@ -192,3 +192,11 @@ The owner approved 1.2.7 with conditions (fallback judged by context, problem se
 - **06 food to boat: PASS.** "เปลี่ยนจากขออาหารเป็นขอเรือค่ะ" keeps the food shortage (M1) and records the boat request. Gemini quoted the switch message itself as the food evidence, so the reason now reads "ขาดสิ่งจำเป็น: เปลี่ยนจากขออาหารเป็นขอเรือค่ะ".
 - **09 multi-person: PASS on the second try.** H2 from the rule ("ตาติดเตียง 1 คน"), a `risk_fact_rule_fallback` event with the user's words, and the bot asks for the counts instead of recording 3. On the first try Gemini answered in 2 s but the answer could not be used; the bot treated it as an outage (held the message, gave 1669/1784), as designed.
 - Cost of the re-check: 4 calls, about 0.005 USD. **Total for the whole run: about 39 calls and 0.039 USD** of the approved 60 calls and 0.10 USD.
+
+## Full re-run after the 02:00-02:30 fixes (owner 02:36 "เอาเลย")
+
+All 15 conversations were run again with real Gemini on commit 5d4cdac (after the zero-count parse fix, the HTML-chat fixes and migration 0005). Raw results: `reports/live-webhook-e2e-2026-12-06-full.json`.
+
+- **15/15 pass**, including 09 multi-person (no parse failure; H2, counts confirmed) and 15 (outage held and replayed, push retried).
+- 27 calls, about 0.028 USD; webhook median 1.76 s, max 3.64 s.
+- Total real-Gemini use by this thread: about 67 calls and 0.07 USD (60 approved at 18:17, about 30 more at 02:36).

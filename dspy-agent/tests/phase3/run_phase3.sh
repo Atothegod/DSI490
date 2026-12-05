@@ -46,7 +46,7 @@ err=$("${DC[@]}" logs agent 2>&1 | grep -o "extractor unavailable: [A-Za-z]*" | 
 note "inbox: every event done, payload cleared" \
   "$([ "$(psql "SELECT count(*) FROM webhook_inbox WHERE status<>'done' OR payload IS NOT NULL")" = 0 ] && echo 1 || echo 0)" \
   "$(psql "SELECT count(*) FROM webhook_inbox")"
-note "schema_migrations recorded" "$([ "$(psql "SELECT string_agg(version, ',' ORDER BY version) FROM schema_migrations")" = "0001,0002,0003,0004" ] && echo 1 || echo 0)" ""
+note "schema_migrations recorded" "$([ "$(psql "SELECT string_agg(version, ',' ORDER BY version) FROM schema_migrations")" = "0001,0002,0003,0004,0005" ] && echo 1 || echo 0)" ""
 
 # 3. Agent restart: data survives.
 "${DC[@]}" restart agent >/dev/null 2>&1
