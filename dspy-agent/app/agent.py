@@ -314,7 +314,7 @@ class Agent1:
             case.touch(changed=True)
             ref = f"{added}:{case.case_id}:{case.draft_rev}"
             reply.add(self.t["people_group"].format(n=added))
-            reply.quick_replies = [QuickReply(label=AFFECTED_LABELS_TH[g] if g != "other" else "ผู้ใหญ่",
+            reply.quick_replies = [QuickReply(label=AFFECTED_LABELS_TH[g],
                                               data=f"people_group={g}:{ref}") for g in AFFECTED_GROUPS]
             return self._finish(user, case, reply)
 
@@ -1104,7 +1104,7 @@ class Agent1:
 
     def _ask_people_confirmation(self, case: Case, reply: Reply) -> None:
         people = case.pending_people_confirmation
-        groups = [f"{'ผู้ใหญ่' if group == 'other' else AFFECTED_LABELS_TH[group]} {getattr(people, group)} คน"
+        groups = [f"{AFFECTED_LABELS_TH[group]} {getattr(people, group)} คน"
                   for group in AFFECTED_GROUPS if getattr(people, group) is not None]
         repeat = case.people_repeat
         reply.add(self.t["people_repeat" if repeat else "confirm_people"].format(
@@ -1386,7 +1386,7 @@ class Agent1:
                     or parts[2] != case.case_id or parts[3] != str(case.draft_rev)):
                 reply.add(self.t["stale_button"])
                 return self._finish(user, case, reply)
-            label = "ผู้ใหญ่" if parts[0] == "other" else AFFECTED_LABELS_TH[parts[0]]
+            label = AFFECTED_LABELS_TH[parts[0]]
             return self._text(user, f"มี{label}เพิ่มอีก {parts[1]} คน", selected=True)
         if key == "request_help":
             parts=value.split(":")

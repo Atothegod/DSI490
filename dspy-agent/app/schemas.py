@@ -81,7 +81,9 @@ class AffectedPeople(StrictModel):
 
 AFFECTED_GROUPS = tuple(AffectedPeople.model_fields)
 AFFECTED_LABELS_TH = {"children": "เด็ก", "elderly": "ผู้สูงอายุ", "disabled": "ผู้พิการ",
-                      "pregnant_women": "หญิงตั้งครรภ์", "other": "ผู้ประสบภัยอื่น"}
+                      "pregnant_women": "หญิงตั้งครรภ์", "other": "ผู้ใหญ่"}
+# "other" is shown as ผู้ใหญ่ everywhere the user reads it, as on the buttons and the
+# confirmation (owner, HTML chat 2026-12-06 02:13). The stored key stays "other".
 
 
 class IncidentData(StrictModel):

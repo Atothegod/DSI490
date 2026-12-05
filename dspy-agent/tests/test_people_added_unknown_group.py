@@ -88,3 +88,16 @@ def test_one_more_person_while_confirming_keeps_the_elderly_and_asks_the_group(t
 def test_another_person_answer_to_same_or_another_is_unchanged(tmp_path):
     """"อีกคนค่ะ" answers "same person or another?"; it has no มี, so it is not an addition."""
     assert added_people_unknown("อีกคนค่ะ") is None
+
+
+def test_an_adult_is_named_as_an_adult_in_every_reply(tmp_path):
+    """Owner 02:13 "มันควรแยกได้ว่าเป็นกลุ่มไหน": the bot said "เพิ่มผู้ประสบภัยอื่น 1 คน"
+    after the user chose ผู้ใหญ่. Every reply names the group the user chose."""
+    from app.case import people_text
+    a = at_confirmation(tmp_path)
+    out = a.handle("u", text="มีอีกคน")
+    out = a.handle("u", postback=next(q.data for q in out.quick_replies if q.label == "ผู้ใหญ่"))
+    assert "ผู้ใหญ่ 1 คน" in out.output_text and "ผู้ประสบภัยอื่น" not in out.output_text
+    case = a.store.load_case(out.case_id)
+    assert case.incident.affected_people.other == 1  # stored as before
+    assert people_text(case) == "ผู้สูงอายุ 1 คน, ผู้ใหญ่ 1 คน"
