@@ -1,6 +1,6 @@
-# Proposal: H4 should recognize "อันตรายถึงชีวิต" (awaiting approval)
+# Proposal: H4 should recognize "อันตรายถึงชีวิต" (approved and implemented as Ruleset 1.2.2)
 
-Status: **proposal only. The code is unchanged.** If approved, the ruleset version is bumped: 1.2.2 if the "ปลอดภัยดี" fix ships first as 1.2.1, otherwise 1.2.1.
+Status: **approved by the owner on 2026-12-05 and implemented as Ruleset 1.2.2.** The test file was renamed to `tests/test_h4_life_risk.py` and the xfail markers were removed. It adds tests for symptoms already happening (C1), several problems in one message, and negation.
 
 ## Problem
 

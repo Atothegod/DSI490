@@ -45,4 +45,4 @@ def test_live_false_positive_case_is_now_l1():
 
 
 def test_ruleset_bumped_for_safe_place_grounding():
-    assert RULESET_VERSION == "1.2.1"
+    assert RULESET_VERSION >= "1.2.1"
