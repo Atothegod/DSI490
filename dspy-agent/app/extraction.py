@@ -8,7 +8,9 @@ Input ต้องผ่าน Privacy Filter แล้วเสมอ (privacy.
 from __future__ import annotations
 
 import json
+import os
 import re
+from contextlib import nullcontext
 
 import dspy
 
@@ -116,10 +118,18 @@ class ExtractIncident(dspy.Signature):
 class Extractor:
     def __init__(self):
         self.predict = dspy.Predict(ExtractIncident)
+        # EXTRACTOR_ADAPTER=json asks for JSON directly. With DSPy's default XML format,
+        # Gemini writes unknown facts as "null", the parse fails and DSPy re-sends the
+        # whole request as JSON (two calls). Default stays unchanged until a live check.
+        choice = os.getenv("EXTRACTOR_ADAPTER", "default")
+        if choice not in {"default", "json"}:
+            raise ValueError("EXTRACTOR_ADAPTER must be 'default' or 'json'")
+        self.adapter = dspy.JSONAdapter() if choice == "json" else None
 
     def __call__(self, text: str, draft: IncidentData, pending_question: str | None, summary: str) -> Extraction:
-        out = self.predict(latest_message=text, draft=json.dumps(draft.model_dump(), ensure_ascii=False),
-                           pending_question=pending_question or "none", conversation_summary=summary or "")
+        with dspy.context(adapter=self.adapter) if self.adapter else nullcontext():
+            out = self.predict(latest_message=text, draft=json.dumps(draft.model_dump(), ensure_ascii=False),
+                               pending_question=pending_question or "none", conversation_summary=summary or "")
         return Extraction.model_validate(out.result)
 
 
