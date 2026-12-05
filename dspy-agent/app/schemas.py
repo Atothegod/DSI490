@@ -318,6 +318,17 @@ class Extraction(StrictModel):
             value["problem_evidence"] = " ".join(filter(None, (value.get("problem_evidence"), evidence)))
         for key in ("urgent_flags", "need_categories", "situation_tags", "vulnerable_types", "water_descriptor", "priority_evidence", "danger_signals"):
             value.pop(key, None)
+        # Gemini writes 0 for a group that was not mentioned (owner's live run 2026-12-06,
+        # "มีผู้ใหญ่ 2 คน เด็ก 1 คน ตาติดเตียง 1 คน"). 0 is never a count here, and rejecting
+        # it failed the whole answer, so it is read as "not reported". Other bad values still fail.
+        people = value.get("affected_people")
+        if isinstance(people, dict):
+            zeros = {k for k, v in people.items() if v == 0 and not isinstance(v, bool)}
+            if zeros:
+                value["affected_people"] = {k: (None if k in zeros else v) for k, v in people.items()}
+                evidence = value.get("affected_people_evidence")
+                if isinstance(evidence, dict):
+                    value["affected_people_evidence"] = {k: v for k, v in evidence.items() if k not in zeros}
         return value
 
 
