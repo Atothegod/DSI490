@@ -76,7 +76,8 @@ def test_recovered_messages_are_assessed_in_order_once_and_pushed(setup):
     assert gemini.calls == ["แม่หมดสติ น้ำท่วมบ้าน", "อยู่ชั้นสอง ต้องการเรือ"]
     assert [r[1] for r in rows(store)] == ["done", "done"]
     (user_ref, output), = pushed
-    assert user_ref == "u" and "1669" in output.output_text  # emergency numbers are part of the push
+    assert user_ref == "u" and output.pending_question == "location"
+    assert "• สายด่วน" not in output.output_text
     case = store.load_case(output.case_id)
     assert case.priority.level.value == "critical"
     assert a.drain_due(now=later(60)) == [] and len(gemini.calls) == 2  # never twice
@@ -88,7 +89,8 @@ def test_new_message_after_recovery_goes_after_the_held_ones(setup):
     gemini.up = True
     out = a.handle("u", text="ตอนนี้อยู่ชั้นสอง")
     assert gemini.calls == ["แม่หมดสติ น้ำท่วมบ้าน", "ตอนนี้อยู่ชั้นสอง"]
-    assert a.t["replayed_prefix"] in out.output_text and "1669" in out.output_text
+    assert a.t["replayed_prefix"] in out.output_text and out.pending_question == "location"
+    assert "• สายด่วน" not in out.output_text
     assert [r[1] for r in rows(store)] == ["done"]
 
 
@@ -143,4 +145,5 @@ def test_background_job_pushes_recovered_answers_over_line(setup, monkeypatch):
     monkeypatch.setattr(store, "line_id", lambda user_ref: "U" + user_ref)
     monkeypatch.setattr(main, "push_line", lambda line_id, output: sent.append((line_id, output.output_text)))
     main.drain_held(a, store, now=later(30))
-    assert [s[0] for s in sent] == ["Uu"] and "1669" in sent[0][1]
+    assert [s[0] for s in sent] == ["Uu"]
+    assert a.t["replayed_prefix"] in sent[0][1]

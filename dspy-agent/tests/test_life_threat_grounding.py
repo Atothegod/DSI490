@@ -66,7 +66,7 @@ def test_uncertain_conditional_question_or_negated_report_stays_unknown(field, t
     assert value is None
 
 
-def test_unconscious_report_is_critical_with_emergency_channels():
+def test_unconscious_report_is_critical_and_asks_for_location():
     def extractor(text, *args):
         return Extraction(intents=[MessageIntent.INCIDENT], problem=text, problem_evidence=text,
                           risk_facts=RiskFacts(life_threat=True), risk_fact_evidence={'life_threat': text})
@@ -77,7 +77,7 @@ def test_unconscious_report_is_critical_with_emergency_channels():
     out = agent.handle('u_unconscious', text='แม่ไม่รู้สึกตัว')
     case = agent.store.load_case(out.case_id)
     assert (case.priority.rule_id, case.priority.level.value) == ('C1', 'critical')
-    assert '1669' in out.output_text
+    assert out.pending_question == 'location'
 
 
 def test_ruleset_version_bumped_for_changed_grounding():

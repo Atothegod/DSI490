@@ -63,7 +63,7 @@ MEDICAL_FACTS = ("life_threat", "essential_medication_risk")
 
 # life_threat: negations and recoveries cancel only the same person + symptom,
 # and only earlier statements; a later report of danger stays in force.
-_PERSON = r"พ่อ|แม่|ลูก|ยาย|ปู่|ย่า|เด็ก|น้อง|พี่|สามี|ภรรยา|เมีย|ผัว|หลาน|ป้า|ลุง|เพื่อน|ผม|หนู|ฉัน|ดิฉัน"
+_PERSON = r"พ่อ|แม่|ลูก|ตา(?=กำลัง|ยัง|ไม่|หยุด|ชัก|หมดสติ|ติดเตียง)|ยาย|ปู่|ย่า|เด็ก|น้อง|พี่|สามี|ภรรยา|เมีย|ผัว|หลาน|ป้า|ลุง|เพื่อน|ผม|หนู|ฉัน|ดิฉัน"
 _LT_SYMPTOMS = {
     "drowning": r"จมน้ำ",
     "unconscious": r"หมดสติ|ไม่รู้สึกตัว|ไม่ตอบสนอง|สลบ",
@@ -77,6 +77,7 @@ _LT_RECOVERY = {
     "unconscious": r"ฟื้น|รู้สึกตัว(?:ดี)?แล้ว|ได้สติ",
     "breathing": r"หายใจ(?:ได้|ปกติ|สะดวก)",
     "drowning": r"(?:ช่วย|ดึง)ขึ้นมาได้|ขึ้นมาได้แล้ว",
+    "seizure": r"หยุดชักแล้ว|หายชักแล้ว",
 }
 _LT_NEGATION = re.compile(r"ไม่(?:ได้|มี(?:ใคร|คน)?)?\S{0,3}$")
 _LT_UNIVERSAL = re.compile(r"ไม่มี(?:ใคร|คน)\S{0,3}$")
@@ -106,7 +107,7 @@ def _clause_asserts(name: str, clause: str) -> bool:
     return True
 
 
-def _life_threat_active(quote: str) -> bool:
+def _life_threat_active(quote: str, *, symptom_only: str | None = None) -> bool:
     """True when some person still has a reported life-threatening symptom."""
     state: dict[tuple[str | None, str], bool] = {}
     person = None
@@ -131,7 +132,17 @@ def _life_threat_active(quote: str) -> bool:
             for m in re.finditer(pattern, clause):
                 if not re.search(r"ไม่\S{0,2}$", clause[:m.start()]):
                     cancel(person, symptom, False)
-    return any(state.values())
+    return any(active for (_, symptom), active in state.items()
+               if symptom_only is None or symptom == symptom_only)
+
+
+def active_seizure(text: str) -> bool:
+    """Recognize explicit current seizure reports using the scoped risk checks."""
+    return bool(re.search(
+        r"(?:กำลัง|ยัง|เริ่ม|มีอาการ)\s*ชัก(?!ชวน|นำ|จูง|ใย|ดาบ|โครก)|ชัก(?:เกร็ง|กระตุก|อยู่|ไม่หยุด)"
+        r"|(?:^|[\s,]|คุณ)(?:ตา|ยาย|ปู่|ย่า|พ่อ|แม่|ลูก|เด็ก|คน)\s*ชัก(?=$|[\s,]|แล้ว|ครับ|ค่ะ|คะ)",
+        text,
+    ) and _life_threat_active(text, symptom_only="seizure"))
 
 
 def _asked_answer(text: str, question: str | None) -> tuple[str, bool] | None:

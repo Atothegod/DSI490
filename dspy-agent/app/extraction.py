@@ -143,7 +143,7 @@ _WORD_NUMBER = re.compile(
     r"(?:ศูนย์|หนึ่ง|เอ็ด|สอง|ยี่|สาม|สี่|ห้า|หก|เจ็ด|แปด|เก้า|สิบ|ร้อย|พัน|หมื่น|แสน|ล้าน)+"
 )
 _EMOTION_WORDS = ("เครียด", "กังวล", "กลัว", "เสียใจ", "ท้อ", "เหนื่อย", "ร้องไห้")
-MEDICAL_MESSAGE = re.compile(r"ไข้|ป่วย|ไม่สบาย|เวียนหัว|อาเจียน|เปนแผล|เจบ|ปาวย|อาหาร|น้ำดื่ม|เรือ|อพยพ|หิว|อยากตาย|ฆ่าตัวตาย|ทำร้ายตัวเอง|ไม่อยากอยู่|ไม่อยากมีชีวิต|งู|บาดเจ็บ|บาดแผล|มีแผล|เลือด|หมดสติ|หายใจ|เจ็บ|ปวด|ล้ม|กัด|ฉก|กลัว|เครียด|กังวล")
+MEDICAL_MESSAGE = re.compile(r"ไข้|ป่วย|ไม่สบาย|เวียนหัว|อาเจียน|เปนแผล|เจบ|ปาวย|อาหาร|น้ำดื่ม|เรือ|อพยพ|หิว|อยากตาย|ฆ่าตัวตาย|ทำร้ายตัวเอง|ไม่อยากอยู่|ไม่อยากมีชีวิต|งู|บาดเจ็บ|บาดแผล|มีแผล|เลือด|หมดสติ|ชัก|หายใจ|เจ็บ|ปวด|ล้ม|กัด|ฉก|กลัว|เครียด|กังวล")
 
 
 def is_medical_or_distress(text: str) -> bool:
@@ -181,7 +181,15 @@ _ROLE_GROUPS = {"ผู้ใหญ่": "other", "พ่อ": "other", "แม�
                 "ตา": "elderly", "ยาย": "elderly", "ปู่": "elderly", "ย่า": "elderly",
                 "ลูกชาย": "children", "ลูกสาว": "children", "ปู้": "elderly"}
 _ROLES = "|".join(sorted(_ROLE_GROUPS, key=len, reverse=True))
-_ROLE_COUNT = re.compile(r"(?:คุณ)?(?P<role>" + _ROLES + r")\s*(?P<count>\d+)\s*(?:คน|ราย|ท่าน)?")
+_ROLE_COUNT = re.compile(
+    r"(?:คุณ)?(?P<role>" + _ROLES + r")\s*(?:เพิ่ม(?:อีก)?|อีก)?\s*(?P<count>\d+)\s*(?:คน|ราย|ท่าน)?"
+)
+_COUNT_IN_INCIDENT = re.compile(
+    r"(?:^|[\s,]|มี|และ|กับ|เพิ่ม|อีก)"
+    r"(?P<evidence>(?P<role>ผู้ใหญ่|เด็ก|ผู้สูงอายุ|ผู้พิการ|ผู้ป่วยติดเตียง|หญิงตั้งครรภ์|คนท้อง)"
+    r"\s*(?:เพิ่ม(?:อีก)?|อีก)?\s*(?P<count>[1-9]\d*)\s*(?:คน|ราย|ท่าน))"
+    r"(?=$|[\s,.;+]|และ|กับ|อยู่|ติด|ทั้งหมด|ครับ|ค่ะ|คะ)"
+)
 
 
 def explicit_count_list(text: str, *, propose_child: bool = False) -> dict[str, int] | None:
@@ -228,6 +236,18 @@ def proposed_people(text: str) -> dict[str, int] | None:
     return counts
 
 
+def elderly_in_incident(text: str) -> dict[str, int] | None:
+    """Propose distinct relatives explicitly described as affected in one incident."""
+    if re.search(r"คนละบ้าน|อีกบ้าน|ไม่ใช่|เปลี่ยนเป็น|แทน|ถ้า|หาก", text):
+        return None
+    roles = set(re.findall(
+        r"(?:^|[\s,]|และ|กับ|ส่วน)(?:คุณ)?(ตา|ยาย|ปู่|ย่า)\s*"
+        r"(?=(?:กำลัง|ยัง)?(?:ชัก|หมดสติ|ติดเตียง|ติดอยู่|เดินไม่ได้|ออกไม่ได้|อพยพไม่ได้))",
+        text,
+    ))
+    return {"elderly": len(roles)} if len(roles) >= 2 else None
+
+
 def reported_total(text: str) -> int | None:
     """An explicit total replaces the breakdown; ages and companions aren't totals."""
     correction = re.split(r"ตอนนี้|จริง\s*ๆ|ขอแก้(?:ไข)?", text)
@@ -253,9 +273,27 @@ def incident_clauses(text: str) -> list[str]:
             for i,m in enumerate(matches)]
 
 
+def _counts_in_incident(text: str) -> dict[str, tuple[int, str]]:
+    """Use explicit count phrases inside a single incident without counting ages."""
+    if (incident_clauses(text) or re.search(
+            r"อีกบ้าน|คนละบ้าน|หรือ|ประมาณ|ราว\s*ๆ|น่าจะ|ไม่แน่ใจ|ไม่มี|ไม่ใช่|ถ้า|หาก|สมมติ", text)):
+        return {}
+    counts = {}
+    for match in _COUNT_IN_INCIDENT.finditer(text):
+        group = _ROLE_GROUPS[match["role"]]
+        if group in counts:
+            return {}
+        counts[group] = (int(match["count"]), match["evidence"])
+    total = reported_total(text)
+    if total is not None and total != sum(count for count, _ in counts.values()):
+        return {}
+    return counts
+
+
 def is_people_addition(text: str) -> bool:
     return bool(re.search(r"เพิ่ม|ด้วย|อีก", text)) and (
-        proposed_people(text) is not None or explicit_count_list(text) is not None)
+        proposed_people(text) is not None or explicit_count_list(text) is not None
+        or (bool(re.search(r"เพิ่ม|อีก", text)) and len(_counts_in_incident(text)) == 1))
 
 
 def replaced_person(text: str) -> tuple[str, str] | None:
@@ -313,7 +351,14 @@ def ground(ex: Extraction, text: str, *, risk_question: str | None = None) -> Ex
     if not _in(ex.problem_evidence, text):
         ex.problem, ex.problem_evidence = None, None
         ex.correction_acknowledgement = None
-    from .priority import grounded_risk_update
+    from .priority import active_seizure, grounded_risk_update
+    if active_seizure(text):
+        ex.risk_facts.life_threat = True
+        ex.risk_fact_evidence["life_threat"] = text
+        if MessageIntent.INCIDENT not in ex.intents:
+            ex.intents.append(MessageIntent.INCIDENT)
+        if not ex.problem:
+            ex.problem = ex.problem_evidence = text
     ex.risk_facts, ex.risk_fact_evidence = grounded_risk_update(ex, text, risk_question)
     if "needs_answer" not in ex.risk_fact_evidence:
         ex.needs_answer = "unknown"
@@ -338,6 +383,14 @@ def ground(ex: Extraction, text: str, *, risk_question: str | None = None) -> Ex
         ex.correction_acknowledgement = None
         ex.context_complete = False
         ex.intents = [MessageIntent.INCIDENT]
+    elif counts := _counts_in_incident(text):
+        if ex.count_unclear:
+            ex.affected_people = type(ex.affected_people)()
+            ex.affected_people_evidence = {}
+        for group, (count, evidence) in counts.items():
+            setattr(ex.affected_people, group, count)
+            ex.affected_people_evidence[group] = evidence
+        ex.count_unclear = False
     if ex.count_unclear:
         ex.affected_people = type(ex.affected_people)()
         ex.affected_people_evidence = {}

@@ -281,12 +281,65 @@ def one_fact(name, value=True):
     ('missing_in_danger', 'ลูกถูกน้ำพัดหายไป'),
     ('life_threat', 'ลูกโดนไฟดูด'),
 ])
-def test_new_critical_rules_send_emergency_channels_first(name, text):
+def test_new_critical_rules_ask_for_location_first(name, text):
     a = agent_with(one_fact(name))
     out = a.handle('u', text=text)
     case = a.store.load_case(out.case_id)
     assert case.priority.level.value == 'critical'
-    assert '1669' in out.output_text
+    assert out.pending_question == 'location'
+    assert '• สายด่วน' not in out.output_text
+
+
+def test_critical_followups_continue_intake_without_repeating_emergency_notice():
+    a = agent_with(one_fact('life_threat'))
+    first = a.handle('u', text='แม่หมดสติ')
+    assert 'มีภาวะคุกคามชีวิตที่ต้องขอความช่วยเหลือฉุกเฉินทันที' not in first.output_text
+    assert '• สายด่วน' not in first.output_text
+    assert first.pending_question == 'location'
+
+    unable = a.handle('u', text='ส่งหมุดไม่ได้')
+    a.extract = one_fact('life_threat')
+    followup = a.handle('u', text='แม่ยังหมดสติ')
+    for out in (unable, followup):
+        assert out.case_id == first.case_id
+        assert '• สายด่วน' not in out.output_text
+        assert '1669' not in out.output_text and '1784' not in out.output_text
+    assert a.store.load_case(first.case_id).priority.rule_id == 'C1'
+
+
+@pytest.mark.parametrize("extractor_available", [True, False])
+def test_seizure_and_two_grandparents_survive_location_and_help_turns(extractor_available):
+    def extract(text, *_):
+        if not extractor_available:
+            raise ConnectionError("Gemini unavailable")
+        if 'ชัก' in text:
+            return Extraction(intents=[MessageIntent.INCIDENT], problem=text, problem_evidence=text,
+                              context_question='ต้องการให้ช่วยเหลือในด้านใดบ้างคะ')
+        return Extraction(intents=[MessageIntent.INCIDENT], problem=text, problem_evidence=text,
+                          context_complete=True)
+
+    a = agent_with(extract)
+    first = a.handle('u', text='ตาชัก ยายติดเตียง ออกจากบ้านไม่ได้')
+    case = a.store.load_case(first.case_id)
+    assert case.priority.rule_id == 'C1'
+    assert first.kb_doc_ids == ['medical_seizure_first_aid']
+    assert first.pending_question == 'location'
+    assert case.pending_people_confirmation.elderly == 2
+    assert case.incident.affected_people.elderly is None
+
+    located = a.handle('u', location=(14.8936, 100.3967))
+    option = next(q.data for q in located.quick_replies if (q.data or '').startswith('request_help=food:'))
+    helped = a.handle('u', postback=option)
+    assert helped.pending_question == 'affected_people_confirmation'
+    assert 'ผู้สูงอายุ 2 คน ใช่ไหมคะ?' in helped.output_text
+    assert 'มีใครเพิ่มเติมไหมคะ?' in helped.output_text
+
+    repeated = a.handle('u', text='ตา ยาย')
+    assert repeated.pending_question == 'affected_people_confirmation'
+    assert a.store.load_case(first.case_id).pending_contact_name is None
+    accepted = a.handle('u', text='ไม่มีเพิ่มเติมค่ะ')
+    assert 'ต้องการให้ช่วยเหลือในด้านใดบ้างคะ' not in accepted.output_text
+    assert a.store.load_case(first.case_id).incident.affected_people.elderly == 2
 
 
 def test_medical_downgrade_requires_reporter_confirmation():
@@ -302,6 +355,38 @@ def test_medical_downgrade_requires_reporter_confirmation():
     out = a.handle('u', text='ใช่')
     case = a.store.load_case(case_id)
     assert case.priority_facts.life_threat is False and case.priority.rule_id != 'C1'
+
+
+def test_count_breakdown_inside_incident_survives_uncertain_extractor_and_repeat():
+    def extract(text, *_):
+        return Extraction(intents=[MessageIntent.INCIDENT], problem=text, problem_evidence=text,
+                          context_complete=True, count_unclear=True)
+
+    a = agent_with(extract)
+    text = 'น้ำท่วมบ้าน มีผู้ใหญ่ 2 คน เด็ก 1 คน ทุกคนอยู่ชั้นสอง ต้องการอาหาร'
+    for _ in range(2):
+        out = a.handle('u', text=text)
+        case = a.store.load_case(out.case_id)
+        assert out.pending_question == 'location'
+        assert (case.incident.affected_people.other, case.incident.affected_people.children) == (2, 1)
+        assert 'ต้องการอาหาร' in case.incident.problem
+
+    located = a.handle('u', location=(14.8936, 100.3967))
+    assert located.pending_question == 'first_name'
+    out = a.handle('u', text='มีผู้สูงอายุเพิ่มอีก 1 คนค่ะ')
+    people = a.store.load_case(out.case_id).incident.affected_people
+    assert (people.other, people.children, people.elderly) == (2, 1, 1)
+    assert out.output_text.startswith('เพิ่มผู้สูงอายุ 1 คนแล้วค่ะ ตอนนี้บันทึกผู้ประสบภัยรวม 4 คน')
+    assert out.pending_question == 'first_name'
+
+
+@pytest.mark.parametrize('text', [
+    'น้ำท่วมบ้าน มีเด็ก 2 ขวบ ต้องการอาหาร',
+    'บ้านผมมีผู้ใหญ่ 2 คน บ้านแม่มีเด็ก 1 คน',
+    'น้ำท่วมบ้าน มีเด็ก 1 คนหรือ 2 คน ไม่แน่ใจ',
+])
+def test_incident_breakdown_does_not_infer_ages_separate_houses_or_estimates(text):
+    assert not ground(Extraction(), text).affected_people.has_anyone()
 
 
 def test_medical_downgrade_declined_keeps_level():
@@ -349,7 +434,9 @@ def test_h8_asks_about_imminent_danger_and_short_yes_escalates_to_c2():
     a.extract = lambda *args: Extraction(intents=[MessageIntent.INCIDENT])
     out = a.handle('u', text='มีค่ะ')
     c = a.store.load_case(c.case_id)
-    assert c.priority.rule_id == 'C2' and '1669' in out.output_text
+    assert c.priority.rule_id == 'C2'
+    assert any((q.data or '').startswith('confirm=') for q in out.quick_replies)
+    assert '• สายด่วน' not in out.output_text
 
 
 # ---------------------------------------------------------------------------

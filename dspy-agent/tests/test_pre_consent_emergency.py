@@ -23,7 +23,12 @@ def agent(tmp_path, rows):
 def test_first_message_emergency_gets_approved_numbers_before_consent(tmp_path):
     a, store, calls = agent(tmp_path, APPROVED)
     out = a.handle("u1", text="แม่หมดสติ ช่วยด้วย")
-    assert "1669" in out.output_text and "1784" in out.output_text
+    assert out.output_text == "\n\n".join((
+        a.t["privacy_greeting"],
+        a.t["privacy_notice_emergency"],
+        "🚑 1669 — เจ็บป่วยหรือบาดเจ็บฉุกเฉิน\n🆘 1784 — แจ้งเหตุภัยพิบัติและขอความช่วยเหลือ",
+        a.t["privacy_notice"],
+    ))
     assert {q.data for q in out.quick_replies} == {"consent=yes", "consent=no"}
     assert not calls  # the message is not sent to the model before consent
     assert store.user("u1")["consent"] != "granted"
@@ -35,7 +40,7 @@ def test_numbers_come_only_from_approved_documents(tmp_path):
     assert "1784" in out.output_text and "1669" not in out.output_text
 
 
-def test_without_approved_numbers_the_notice_is_unchanged(tmp_path):
+def test_without_approved_numbers_shows_greeting_and_privacy_notice(tmp_path):
     a, _, _ = agent(tmp_path, [])
     out = a.handle("u3", text="สวัสดี")
-    assert out.output_text.strip() == a.t["privacy_notice"].strip()
+    assert out.output_text == "\n\n".join((a.t["privacy_greeting"], a.t["privacy_notice"]))

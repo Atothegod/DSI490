@@ -37,10 +37,10 @@ from .case import (
     summary_text,
     version_snapshot,
 )
-from .extraction import (Extractor, ground, is_medical_or_distress, proposed_people, replaced_person,
+from .extraction import (Extractor, elderly_in_incident, ground, is_medical_or_distress, proposed_people, replaced_person,
                          explicit_count_list, is_people_addition, reported_total, incident_clauses)
 from .knowledge import KBDoc, KnowledgeBase
-from .priority import evaluate_priority, merge_facts_with_holds
+from .priority import active_seizure, evaluate_priority, merge_facts_with_holds
 from .privacy import FilterResult, filter_text, normalize_text
 from .response import ResponseGenerator, FORBIDDEN, ADVICE_WORDS
 from .schemas import (
@@ -181,12 +181,16 @@ class Agent1:
             reply.add(self.t["consent_declined"] if channels else self.t["consent_declined_no_kb"])
             self._add_channels(reply, channels)
         else:
-            reply.add(self.t["privacy_notice"])
+            reply.add(self.t["privacy_greeting"])
             # A first message may already be an emergency. Approved numbers need no consent:
             # the message itself is not read here.
-            if channels := [d for n in ("1669", "1784") if (d := self.kb.hotline(n))]:
+            channels = [(number, doc) for number in self.t["privacy_emergency_channels"]
+                        if (doc := self.kb.hotline(number))]
+            if channels:
                 reply.add(self.t["privacy_notice_emergency"])
-                self._add_channels(reply, channels)
+                reply.add("\n".join(self.t["privacy_emergency_channels"][number] for number, _ in channels))
+                reply.kb_doc_ids.extend(doc.kb_doc_id for _, doc in channels)
+            reply.add(self.t["privacy_notice"])
             reply.quick_replies = [QuickReply(label=self.labels["consent_yes"], data="consent=yes"),
                                    QuickReply(label=self.labels["consent_no"], data="consent=no")]
         return self._output(reply)
@@ -290,7 +294,7 @@ class Agent1:
 
         if case and case.pending_people_confirmation and case.pending_question == "affected_people_confirmation":
             answer = re.sub(r"\s+", "", f.text)
-            if re.fullmatch(r"(?:ใช่|ถูกต้อง|ถูก|ยืนยัน)(?:ครับ|ค่ะ|คะ)?", answer):
+            if re.fullmatch(r"(?:ใช่|ถูกต้อง|ถูก|ยืนยัน|ไม่มีเพิ่มเติม)(?:ครับ|ค่ะ|คะ)?", answer):
                 self._resolve_people(case, True, reply)
                 return self._finish(user, case, reply)
             if re.fullmatch(r"(?:ไม่ใช่|ไม่ถูก|ไม่)(?:ครับ|ค่ะ|คะ)?", answer):
@@ -314,7 +318,10 @@ class Agent1:
                                    QuickReply(label=self.labels["no"], data=f"contact_name=no:{ref}")]
             return self._finish(user, case, reply)
 
-        if explicit_count_list(f.text) is not None or proposed_people(f.text) is not None:
+        help_choice = (case is not None and case.pending_question == "requested_help" and selected
+                       and case.pending_people_confirmation is not None
+                       and f.text in {"ต้องการอาหารและน้ำดื่ม", "ต้องการเรือช่วยอพยพ", "ยังไม่แน่ใจว่าต้องการอะไร"})
+        if explicit_count_list(f.text) is not None or proposed_people(f.text) is not None or help_choice:
             ex = ground(Extraction(intents=[MessageIntent.INCIDENT]), f.text)
         else:
             try:
@@ -322,9 +329,13 @@ class Agent1:
                                         case.pending_question if case else None,
                                         self._conversation_context(case) if case else "")
             except Exception as exc:  # Gemini down, timeout or API error
-                if replay:
+                if active_seizure(f.text) and not incident_clauses(f.text):
+                    log.warning("extractor unavailable during seizure report: %s", type(exc).__name__)
+                    proposal = Extraction()
+                elif replay:
                     raise _ReplayFailed(type(exc).__name__) from exc
-                return self._extractor_unavailable(user, case, exc, message_id)
+                else:
+                    return self._extractor_unavailable(user, case, exc, message_id)
             ex = ground(proposal, f.text,
                         risk_question=case.context_question if case and (case.pending_question == "problem" or (case.pending_question or "").startswith("assessment:")) else None)
 
@@ -358,7 +369,16 @@ class Agent1:
         self.store.attach_raw(message_id, case.case_id)
         if ex.case_intent == CaseIntent.RELOCATE:
             case.expect_relocation = True
+        previous_people = case.incident.affected_people.model_copy() if is_people_addition(f.text) else None
         self._merge(case, ex, f)
+        if previous_people is not None and case.pending_people_confirmation is None:
+            people = case.incident.affected_people
+            added = [(group, (getattr(people, group) or 0) - (getattr(previous_people, group) or 0))
+                     for group in AFFECTED_GROUPS]
+            groups = [f"{AFFECTED_LABELS_TH[group]} {count} คน" for group, count in added if count > 0]
+            if groups:
+                total = sum(getattr(people, group) or 0 for group in AFFECTED_GROUPS)
+                reply.add(self.t["people_added"].format(groups=", ".join(groups), total=total))
         if case.pending_downgrade and case.pending_question != "downgrade_confirm":
             self._ask_downgrade(case, reply)
             return self._finish(user, case, reply)
@@ -372,8 +392,10 @@ class Agent1:
         if (acknowledgement and filter_text(acknowledgement).text == acknowledgement
                 and not FORBIDDEN.search(acknowledgement) and not ADVICE_WORDS.search(acknowledgement)):
             reply.add(acknowledgement)
-        self._notify_emergency(case, reply)
-        fallback_only = self._support(reply, case, ex, f)
+        first_critical_reply = self._is_critical(case) and not case.emergency_notified
+        if first_critical_reply:
+            case.emergency_notified = True
+        fallback_only = self._support(reply, case, ex, f, first_critical_reply=first_critical_reply)
         if not self._is_critical(case) and case.help_status != "missing" and ((fallback_only and case.consultation_active)
                 or (not case.context_complete and not case.context_question)):
             self._clarify_context(case, f.text)
@@ -427,7 +449,7 @@ class Agent1:
 
     @staticmethod
     def _name_parts(text: str) -> list[str] | None:
-        if is_filler(text):
+        if is_filler(text) or proposed_people(normalize_text(text)) is not None:
             return None
         t = _POLITE.sub("", _NAME_PREFIX.sub("", normalize_text(text).strip()))
         parts = t.split()
@@ -503,6 +525,10 @@ class Agent1:
                 case.context_question = None
             if case.context_complete:
                 case.context_question = None
+        if (answering_help and help_status != "missing" and case.context_question
+                and re.fullmatch(r"(?:ตอนนี้\s*)?(?:คุณ)?(?:อยาก|ต้องการ)ให้ช่วย(?:เหลือ)?(?:เรื่อง|ในด้าน)?"
+                                 r"ใดบ้าง(?:คะ|ครับ)?[?？]?", case.context_question.strip())):
+            case.context_question = None
         if mentioned:
             case.context_subject = mentioned[1]
         replacement = replaced_person(f.text)
@@ -525,6 +551,9 @@ class Agent1:
             case.pending_people_confirmation = None
             case.pending_people_label = None
         proposal = proposed_people(f.text)
+        if (proposal is None and not case.incident.affected_people.has_anyone()
+                and not ex.affected_people.has_anyone() and case.pending_people_confirmation is None):
+            proposal = elderly_in_incident(f.text)
         if proposal:
             if is_people_addition(f.text):
                 proposal = {group: (getattr(case.incident.affected_people, group) or 0) + proposal.get(group, 0)
@@ -536,6 +565,9 @@ class Agent1:
             case.pending_people_confirmation = None
             case.pending_people_label = None
         total = reported_total(f.text)
+        if total is not None and sum(getattr(ex.affected_people, group) or 0 for group in AFFECTED_GROUPS) == total:
+            case.incident.affected_people = AffectedPeople()
+            total = None  # Preserve an explicit breakdown that accounts for the whole total.
         if total is not None:
             case.incident.affected_people = AffectedPeople(other=total)
             case.pending_people_confirmation = None
@@ -640,14 +672,6 @@ class Agent1:
     def _is_critical(self, case: Case) -> bool:
         return case.priority.level == PriorityLevel.CRITICAL
 
-    def _notify_emergency(self, case: Case, reply: Reply) -> None:
-        if not self._is_critical(case) or case.emergency_notified:
-            return
-        case.emergency_notified = True
-        channels = [d for n in ("1669", "1784") if (d := self.kb.hotline(n))]
-        reply.add(self.t["priority_emergency"] if channels else self.t["no_kb_info"])
-        self._add_channels(reply, channels)
-
     def _refresh_priority(self, case: Case) -> None:
         previous = case.priority
         current = evaluate_priority(case.priority_facts, case.risk_fact_evidence)
@@ -676,7 +700,15 @@ class Agent1:
         case.touch(changed=True)
         refresh_slots(case)
     # Knowledge-grounded support without severity classification.
-    def _support(self, reply: Reply, case: Case | None, ex: Extraction, f: FilterResult) -> bool:
+    def _support(self, reply: Reply, case: Case | None, ex: Extraction, f: FilterResult, *,
+                 first_critical_reply: bool = False) -> bool:
+        if active_seizure(f.text) and (seizure_doc := self.kb.by_id.get("medical_seizure_first_aid")):
+            if case is None or case.conversation_context.last_support != seizure_doc.text:
+                reply.add(seizure_doc.text)
+                reply.kb_doc_ids.append(seizure_doc.kb_doc_id)
+            if case is not None:
+                case.conversation_context.last_support = seizure_doc.text
+            return False
         # A person correction supplies no new consultation question. Keep the
         # acknowledgement and context flow without regenerating medical advice.
         if replaced_person(f.text) and MessageIntent.QUESTION not in ex.intents and not (case and self._is_critical(case)):
@@ -684,12 +716,14 @@ class Agent1:
         # Extractor resolves short questions using history. Do not prepend the
         # accumulated problem: it may contain unrelated previous topics.
         count_only = proposed_people(f.text) is not None or explicit_count_list(f.text) is not None
-        consulting = case is not None and case.consultation_active and not count_only
+        consulting = case is not None and not self._is_critical(case) and case.consultation_active and not count_only
         referring_back = bool(re.fullmatch(r"(?:ทำไงดี|ทำยังไงดี|ต้องทำยังไง|ควรทำไง|แล้วต้องทำไง)(?:ครับ|ค่ะ|คะ)?[?？]?", f.text.strip()))
         query = (case.problem_text if consulting and referring_back else None) or ex.question or (case.problem_text if consulting or (case and self._is_critical(case)) else None) or f.text
         # Two candidates: the generator picks the one matching the latest question and the
         # validator drops any sentence whose content is not in the cited document.
-        docs = [h.doc for h in self.kb.search(query, limit=2)] if MessageIntent.QUESTION in ex.intents or consulting or (case is not None and self._is_critical(case)) else []
+        needs_advice = MessageIntent.QUESTION in ex.intents or consulting or first_critical_reply
+        docs = [h.doc for h in self.kb.search(query, limit=2)
+                if h.doc.kb_doc_id not in reply.kb_doc_ids] if needs_advice else []
         allowed = {str(getattr(case.incident.affected_people, g)) for g in AFFECTED_GROUPS} if case else set()
         composed = self.generate(f.text, need_empathy=MessageIntent.EMOTIONAL in ex.intents,
                                  docs=docs, allowed_numbers=allowed,
@@ -829,7 +863,7 @@ class Agent1:
         return self._text(user, text, reply=reply)
 
     def _renotify(self, user) -> None:
-        """Emergency channels shown while replaying went to no one: show them again."""
+        """Allow critical advice on the visible turn if the replay reply was discarded."""
         case = self._current_case(user)
         if case is not None and case.emergency_notified:
             case.emergency_notified = False
@@ -875,7 +909,7 @@ class Agent1:
         pushes = []
         for user_ref in self.store.pending_due_users(now.isoformat(), (now - STALE_REPLAY).isoformat()):
             with hold(user_ref) if hold else nullcontext():
-                _, outputs, notes, notified = self._drain(user_ref, scheduled=True, now=now)
+                _, outputs, notes, _ = self._drain(user_ref, scheduled=True, now=now)
             if not outputs and not notes:
                 continue
             reply = Reply()
@@ -884,8 +918,7 @@ class Agent1:
                 reply.add(note)
             last = outputs[-1] if outputs else None
             channels = [d for n in ("1669", "1784") if (d := self.kb.hotline(n))]
-            if (notified or notes) and not (last and set(last.kb_doc_ids) & {d.kb_doc_id for d in channels}):
-                reply.add(self.t["priority_emergency"] if notified else None)
+            if notes and not (last and set(last.kb_doc_ids) & {d.kb_doc_id for d in channels}):
                 self._add_channels(reply, channels)
             if last:
                 reply.add(last.output_text)
@@ -911,8 +944,7 @@ class Agent1:
         people = case.pending_people_confirmation
         groups = [f"{'ผู้ใหญ่' if group == 'other' else AFFECTED_LABELS_TH[group]} {getattr(people, group)} คน"
                   for group in AFFECTED_GROUPS if getattr(people, group) is not None]
-        total = sum(getattr(people, group) or 0 for group in AFFECTED_GROUPS)
-        reply.add(self.t["confirm_people"].format(label=case.pending_people_label, groups=", ".join(groups), total=total))
+        reply.add(self.t["confirm_people"].format(label=case.pending_people_label, groups=", ".join(groups)))
         case.pending_question = "affected_people_confirmation"
         case.intake_status = IntakeStatus.COLLECTING
         reply.quick_replies = [QuickReply(label=self.labels["yes"], data=f"people_confirm=yes:{case.case_id}:{case.draft_rev}"),
@@ -942,7 +974,6 @@ class Agent1:
             return
         note_unanswered(case)
         help_askable = self._note_help_unanswered(case)
-        self._notify_emergency(case, reply)
         if self._is_critical(case):
             # Same process as every level; only the pin is asked first (owner decision 2026-12-05).
             case.consultation_active = False
@@ -960,6 +991,9 @@ class Agent1:
                 ("food", "อาหารและน้ำดื่ม"), ("boat", "เรือช่วยอพยพ"), ("consult", "ปรึกษาเบื้องต้น"), ("unsure", "ยังไม่แน่ใจ"))]
             return
         if self._probe_risk(case, reply):
+            return
+        if self._is_critical(case) and case.pending_people_confirmation is not None:
+            self._ask_people_confirmation(case, reply)
             return
         # Complete the meaning of problem before asking contact/location slots,
         # with a cap and never the same question twice. When out of questions,
