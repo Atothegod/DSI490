@@ -81,12 +81,13 @@ def test_critical_asks_for_the_pin_first_then_the_same_items(tmp_path):
     assert c.pending_question == "affected_people"  # then the usual order
 
 
-def test_emergency_advice_does_not_wait_for_any_answer(tmp_path):
+def test_critical_case_asks_for_location_without_the_generic_emergency_block(tmp_path):
     ex = Extraction(intents=["incident"], problem="แม่หมดสติ", problem_evidence="แม่หมดสติ",
                     risk_facts={"life_threat": True}, risk_fact_evidence={"life_threat": "แม่หมดสติ"})
     a, store = agent(tmp_path, extractor=lambda *args: ex)
     out = a.handle("u", text="แม่หมดสติ")
-    assert "1669" in out.output_text and "1784" in out.output_text
+    assert out.pending_question == "location"
+    assert "• สายด่วน" not in out.output_text
 
 
 def test_no_fixed_limit_of_two_asks_and_the_wording_changes(tmp_path):
@@ -120,9 +121,12 @@ def test_ignored_question_is_not_repeated_without_end(tmp_path):
     ("phone_number", "ไม่มีเบอร์ค่ะ"), ("phone_number", "จำไม่ได้"),
     ("location", "ส่งหมุดไม่ได้"), ("first_name", "ไม่สะดวกบอก"),
 ])
-def test_cannot_answer_moves_on_without_asking_again(tmp_path, slot, answer):
+def test_cannot_answer_keeps_the_item_required_and_asks_again_after_new_info(tmp_path, slot, answer):
+    # Owner, 14:41 "ยังไงก็ต้องตอบครบ" and 14:42 "ไม่นับ": the item stays required (no
+    # typed address or relative's number instead), the bot pauses it, gives the
+    # emergency numbers, and asks again in required wording once new information arrives.
     a, store = agent(tmp_path, extractor=lambda *args: pytest.fail("no model needed for this answer"))
-    personal = FULL.model_copy(update={"phone_number": None, "location": None, "first_name": None})
+    personal = FULL.model_copy(update={slot: None})  # only this item is missing
     c = case_at(a, store, "medium", personal)
     c.pending_question = slot
     c.slots[SlotName(slot)].ask_count = 1
@@ -131,12 +135,19 @@ def test_cannot_answer_moves_on_without_asking_again(tmp_path, slot, answer):
     c = store.load_case(c.case_id)
     assert c.slots[SlotName(slot)].unable
     assert out.pending_question != slot
+    assert "1669" in out.output_text and "1784" in out.output_text
+    a.extract = lambda *args: Extraction()
+    assert a.handle("u", text="ขอบคุณค่ะ").pending_question != slot  # nothing new: not asked again
+    asked = []
     for _ in range(4):
         a.extract = lambda *args: Extraction(intents=["incident"], problem="น้ำท่วมบ้าน ฝนตกต่อ",
                                              problem_evidence="ฝนตกต่อ", context_complete=True)
-        assert a.handle("u", text="ฝนตกต่อ").pending_question != slot
+        o = a.handle("u", text="ฝนตก ต่อเนื่อง น้ำขึ้นอีก")  # three words: not taken as a name
+        if o.pending_question == slot:
+            asked.append(o.output_text)
+    assert asked and a.t["ask_required"].split("{")[0] in asked[0]
     c = store.load_case(c.case_id)
-    assert c.intake_status != IntakeStatus.AWAITING_CONFIRMATION  # still not complete: see the item 6 proposal
+    assert c.intake_status != IntakeStatus.AWAITING_CONFIRMATION  # never confirmed with the item missing
 
 
 def test_volunteered_answer_after_cannot_answer_is_still_taken(tmp_path):

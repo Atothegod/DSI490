@@ -212,7 +212,7 @@ def askable(case: Case, slot: SlotName) -> bool:
     paused after being ignored and nothing new has arrived since. There is no fixed
     number of asks (owner decision 2026-12-05)."""
     state = case.slots[slot]
-    return (not state.satisfied and not state.unable
+    return (not state.satisfied
             and (state.paused_rev is None or case.draft_rev > state.paused_rev))
 
 

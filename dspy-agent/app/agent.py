@@ -247,7 +247,11 @@ class Agent1:
             case.slots[unable_slot].unable = True
             case.pending_question = None
             case.touch(changed=True)
+            # Still required (owner 14:41/14:42): paused until the user sends something new.
+            case.slots[unable_slot].paused_rev = case.draft_rev
             reply.add(self.t["slot_unable"].format(label=SLOT_LABELS_TH[unable_slot]))
+            if not self._is_critical(case):
+                self._add_channels(reply, [d for n in ("1669", "1784") if (d := self.kb.hotline(n))])
             self._continue(case, reply)
             return self._finish(user, case, reply)
 
@@ -1065,6 +1069,8 @@ class Agent1:
         state = case.slots[slot]
         if count_unclear and slot == SlotName.AFFECTED_PEOPLE:
             question = self.t["ask"]["affected_people_unclear"]
+        elif state.unable:
+            question = self.t["ask_required"].format(label=SLOT_LABELS_TH[slot]) + self.t["ask"][slot.value]
         elif state.ask_count and (alts := self.t["ask_alt"].get(slot.value)):
             question = alts[(state.ask_count - 1) % len(alts)]
         else:
