@@ -32,6 +32,19 @@ assert key, "missing Gemini key"
 model = os.environ["LIVE_MODEL"]  # passed explicitly so the report never echoes a .env value
 
 calls, usage, lock = [], {"input": 0, "output": 0}, threading.Lock()
+BUDGET = float(os.getenv("LIVE_BUDGET_USD", "1"))
+call_log, parse_failures = [], []
+
+
+def _adapter_on_stack():
+    """Name the DSPy adapter whose __call__ issued this request (JSON fallback or chat)."""
+    import inspect
+    from dspy.adapters.json_adapter import JSONAdapter
+    for frame in inspect.stack(0):
+        obj = frame.frame.f_locals.get("self")
+        if frame.function == "__call__" and obj is not None and hasattr(obj, "parse"):
+            return "JSONAdapter" if isinstance(obj, JSONAdapter) else type(obj).__name__
+    return "unknown"
 
 
 def capped(fn):
@@ -41,11 +54,18 @@ def capped(fn):
             if len(calls) >= CAP:
                 raise RuntimeError(f"call cap {CAP} reached")
             calls.append(time.time())
-        response = fn(self, request)
+        adapter, t0 = _adapter_on_stack(), time.monotonic()
+        try:
+            response = fn(self, request)
+        except Exception as e:
+            call_log.append({"adapter": adapter, "error": type(e).__name__, "seconds": round(time.monotonic() - t0, 2)})
+            raise
         u = getattr(response, "usage", None)
         with lock:
             usage["input"] += getattr(u, "input_tokens", 0) or 0
             usage["output"] += getattr(u, "output_tokens", 0) or 0
+        call_log.append({"adapter": adapter, "seconds": round(time.monotonic() - t0, 2),
+                         "input_tokens": getattr(u, "input_tokens", None), "output_tokens": getattr(u, "output_tokens", None)})
         return response
     return wrapper
 
@@ -54,6 +74,28 @@ def refuse(*_a, **_k):
     raise RuntimeError("async/streaming calls are not counted; refused")
 
 
+def record_parse(cls):
+    original = cls.parse
+
+    def parse(self, signature, completion):
+        try:
+            return original(self, signature, completion)
+        except Exception as e:
+            parse_failures.append({"adapter": cls.__name__, "error": type(e).__name__, "detail": str(e)[:300]})
+            raise
+    cls.parse = parse
+
+
+from dspy.adapters.chat_adapter import ChatAdapter  # noqa: E402
+from dspy.adapters.json_adapter import JSONAdapter  # noqa: E402
+
+record_parse(ChatAdapter)
+record_parse(JSONAdapter)
+try:  # default adapter in newer DSPy releases
+    from dspy.adapters.xml_adapter import XMLAdapter
+    record_parse(XMLAdapter)
+except ImportError:
+    pass
 LM15Engine.complete = capped(LM15Engine.complete)
 LM15Engine.stream = refuse
 AsyncLM15Engine.complete = refuse
@@ -103,13 +145,16 @@ RANK = {"C": 4, "H": 3, "M": 2, "P": 2, "L": 1}
 def run(index, case):
     category, text, expected, must_true, must_not = case
     t = time.monotonic()
+    first_call, first_fail = len(call_log), len(parse_failures)
+    detail = lambda: {"calls": call_log[first_call:], "parse_failures": parse_failures[first_fail:]}  # noqa: E731
     try:
         raw = Extractor()(text, IncidentData(), None, "")
         grounded = ground(raw, text)
         p = evaluate_priority(grounded.risk_facts, grounded.risk_fact_evidence)
     except Exception as e:  # noqa: BLE001
         return {"index": index, "category": category, "input": text, "expected": expected,
-                "error": type(e).__name__, "pass": False}
+                "error": type(e).__name__, "pass": False,
+                "elapsed": round(time.monotonic() - t, 2), **detail()}
     raw_f, g_f = raw.risk_facts.model_dump(), grounded.risk_facts.model_dump()
     removed = {k: v for k, v in raw_f.items() if v is not None and g_f.get(k) is None}
     effective = {k: v for k, v in g_f.items() if v is not None and grounded.risk_fact_evidence.get(k)}
@@ -124,20 +169,29 @@ def run(index, case):
             "fact_misses": fact_misses, "llm_facts": {k: v for k, v in raw_f.items() if v is not None},
             "grounded_facts": effective, "removed_by_grounding": removed,
             "evidence": {k: grounded.risk_fact_evidence.get(k) for k in effective},
-            "pass": actual == expected and not fact_misses, "elapsed": round(time.monotonic() - t, 2)}
+            "pass": actual == expected and not fact_misses, "elapsed": round(time.monotonic() - t, 2), **detail()}
 
 
+def spent():
+    return usage["input"] / 1e6 * PRICE_IN + usage["output"] / 1e6 * PRICE_OUT
+
+
+lo, _, hi = os.getenv("LIVE_INDICES", f"0-{len(CASES) - 1}").partition("-")
+selected = range(int(lo), int(hi or lo) + 1)
 results = []
 for i, case in enumerate(CASES):
-    if len(calls) > CAP - 2:  # leave room for one adapter retry inside the cap
-        results.append({"index": i, "input": case[1], "skipped": "call budget"})
+    if i not in selected:
+        continue
+    per_case = spent() / max(len(calls), 1) * 2 if calls else 0.004  # about two calls per case
+    if len(calls) > CAP - 2 or spent() + per_case > BUDGET:  # leave room for one adapter retry
+        results.append({"index": i, "input": case[1], "skipped": "call or cost budget"})
         continue
     r = run(i, case)
     results.append(r)
     print(json.dumps({k: r.get(k) for k in ("index", "expected", "actual", "pass", "fact_misses", "error")},
                      ensure_ascii=False), flush=True)
 
-cost = usage["input"] / 1e6 * PRICE_IN + usage["output"] / 1e6 * PRICE_OUT
+cost = spent()
 summary = {
     "ruleset_version": RULESET_VERSION, "model": model, "api_calls": len(calls), "call_cap": CAP,
     "tokens": usage, "estimated_cost_usd": round(cost, 5),
@@ -150,7 +204,10 @@ summary = {
     "false_negative": [r["index"] for r in results if r.get("false_negative")],
     "errors": [r["index"] for r in results if r.get("error")],
     "grounding_removed_cases": [r["index"] for r in results if r.get("removed_by_grounding")],
+    "budget_usd": BUDGET, "calls_by_adapter": {a: sum(c["adapter"] == a for c in call_log)
+                                               for a in {c["adapter"] for c in call_log}},
+    "parse_failures": len(parse_failures),
 }
-(ROOT / "reports/live-ruleset-120-results.json").write_text(
+(ROOT / f"reports/live-ruleset-120-results{os.getenv('LIVE_TAG', '')}.json").write_text(
     json.dumps({"summary": summary, "results": results}, ensure_ascii=False, indent=2))
 print("SUMMARY", json.dumps(summary, ensure_ascii=False), flush=True)
