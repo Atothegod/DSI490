@@ -63,6 +63,9 @@ docker compose up -d --build
 
 API อยู่ที่ `http://localhost:8010`
 
+ถ้า `APP_ENV=production` ระบบจะไม่ start จนกว่า KB จะมีเอกสารฉุกเฉิน 1669 และ 1784 ที่ผ่านการตรวจ (approved) แล้ว
+เมื่อ Gemini ใช้ไม่ได้ บอทยังตอบเบอร์ฉุกเฉินจากเอกสารเหล่านั้นได้ (ดู [DEPLOY_LINE.md](dspy-agent/DEPLOY_LINE.md) หัวข้อ 2)
+
 ## หน้าแชตจำลอง LINE และแผงหลังบ้าน
 
 ```bash

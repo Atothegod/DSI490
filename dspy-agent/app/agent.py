@@ -13,6 +13,7 @@ Agent 1 ไม่ปิดเคสเอง ไม่ยืนยันแท�
 from __future__ import annotations
 
 import json
+import logging
 import re
 from dataclasses import dataclass, field
 from datetime import timedelta
@@ -63,6 +64,8 @@ from .schemas import (
     requested_help_phrase,
 )
 from .store import Store, parse_time
+
+log = logging.getLogger("agent1")
 
 APP_DIR = Path(__file__).resolve().parent
 DRAFT_REMINDER_AFTER = timedelta(minutes=30)
@@ -277,9 +280,13 @@ class Agent1:
         if explicit_count_list(f.text) is not None or proposed_people(f.text) is not None:
             ex = ground(Extraction(intents=[MessageIntent.INCIDENT]), f.text)
         else:
-            ex = ground(self.extract(f.text, case.display_incident() if case else IncidentData(),
-                                     case.pending_question if case else None,
-                                     self._conversation_context(case) if case else ""), f.text,
+            try:
+                proposal = self.extract(f.text, case.display_incident() if case else IncidentData(),
+                                        case.pending_question if case else None,
+                                        self._conversation_context(case) if case else "")
+            except Exception as exc:  # Gemini down, timeout or API error
+                return self._extractor_unavailable(user, case, exc)
+            ex = ground(proposal, f.text,
                         risk_question=case.context_question if case and (case.pending_question == "problem" or (case.pending_question or "").startswith("assessment:")) else None)
 
         if reported_total(f.text) is not None and not re.search(r"คลอง|จังหวัด|บ้านแม่|บ้านพ่อ|เหตุใหม่|อีกบ้าน", f.text):
@@ -729,6 +736,25 @@ class Agent1:
                 case.context_question = None
         except Exception:
             case.context_question = None
+
+    def unavailable_reply(self) -> Reply:
+        """Deterministic reply when the model cannot run. Numbers come only from
+        approved emergency documents in the KB, never from the LLM."""
+        reply = Reply()
+        channels = [d for n in ("1669", "1784") if (d := self.kb.hotline(n))]
+        reply.add(self.t["service_unavailable"] if channels else self.t["service_unavailable_no_kb"])
+        self._add_channels(reply, channels)
+        return reply
+
+    def fallback_output(self) -> TurnOutput:
+        return self._output(self.unavailable_reply())
+
+    def _extractor_unavailable(self, user, case: Case | None, exc: Exception) -> TurnOutput:
+        # The case is left unchanged: nothing is inferred without the model.
+        log.error("extractor unavailable: %s", type(exc).__name__)
+        if case is not None:
+            self.store.add_event(case.case_id, "extractor_unavailable", {"error": type(exc).__name__})
+        return self._finish(user, case, self.unavailable_reply())
 
     def _add_channels(self, reply: Reply, docs: list[KBDoc]) -> None:
         for d in docs:

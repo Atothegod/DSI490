@@ -338,8 +338,9 @@ async def line_webhook(request: Request, x_line_signature: str | None = Header(d
                     output = agent.handle(event.user_id, **event.agent_kwargs())
                 except Exception as exc:
                     log.error("LINE processing failed: %s", type(exc).__name__)
-                    output = TurnOutput(output_text="เมื่อสักครู่ระบบตอบไม่สำเร็จค่ะ กรุณาลองส่งข้อความอีกครั้งนะคะ")
-                    # A fresh user message can retry; never log message content.
+                    # Deterministic reply with approved emergency channels; a fresh
+                    # user message can retry. Never log message content.
+                    output = agent.fallback_output()
             store.record_receipt(event.event_id, {"output": output.model_dump(mode="json"), "delivered": False})
         try:
             httpx.post(f"{LINE_API}/reply", headers={"Authorization": "Bearer " + token},
