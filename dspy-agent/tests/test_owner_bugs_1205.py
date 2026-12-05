@@ -1,0 +1,27 @@
+"""Bugs from the owner's own testing, 2026-12-05 17:57. One test per bug, written first."""
+import pytest
+
+from app.schemas import Extraction, SlotName
+from test_one_process import FULL, agent, case_at
+
+
+# Bug 4: "หลังตอบว่าไม่สะดวกบอกชื่อ พิมพ์ “ฝนตกต่อ” แล้วระบบบันทึกเป็นชื่อจริง"
+def test_incident_text_after_declining_a_name_is_not_saved_as_the_name(tmp_path):
+    a, store = agent(tmp_path, extractor=lambda *args: Extraction())
+    c = case_at(a, store, "medium", FULL.model_copy(update={"first_name": None}))
+    c.pending_question = "first_name"
+    store.save_case(c)
+    a.handle("u", text="ไม่สะดวกบอก")
+    a.handle("u", text="ฝนตกต่อ")
+    assert store.load_case(c.case_id).personal.first_name is None
+
+
+def test_a_name_given_later_with_an_intro_is_still_taken(tmp_path):
+    a, store = agent(tmp_path, extractor=lambda *args: Extraction())
+    c = case_at(a, store, "medium", FULL.model_copy(update={"first_name": None}))
+    c.pending_question = "first_name"
+    store.save_case(c)
+    a.handle("u", text="ไม่สะดวกบอก")
+    a.handle("u", text="ชื่อสมหญิงค่ะ")
+    assert store.load_case(c.case_id).personal.first_name == "สมหญิง"
+

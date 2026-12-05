@@ -452,6 +452,10 @@ class Agent1:
         pending = case.pending_question
         if case.intake_status == IntakeStatus.AWAITING_USER_INPUT and pending is None:
             missing = [s for s in missing_slots(case) if s in NAME_SLOTS]
+            if not re.match(r"\s*(?:ผม|ดิฉัน|ฉัน|หนู|เรา)?\s*ชื่อ", normalize_text(text)):
+                # The user said they cannot give this name: free text such as "ฝนตกต่อ" is
+                # not taken as the name unless it is introduced as one (owner bug, 2026-12-05).
+                missing = [s for s in missing if not case.slots[s].unable]
             # The user may supply a full name after several fields exhausted
             # their ask budget. Other missing fields must not block this answer.
             parts = self._name_parts(text)
