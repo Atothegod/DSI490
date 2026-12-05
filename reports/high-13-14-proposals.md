@@ -53,3 +53,5 @@ It has no names, phone numbers or message text. It would be granted to `pipeline
 - **A. (recommended)** Add v5 with the location, and update the notice.
 - **B.** Add v5 without the location: an alert count and reason only.
 - **C.** Keep today's behaviour.
+
+**Decision (owner, 2026-12-06 02:40): C.** "หลังบ้านสำหรับเคส Critical ก็เก็บเหมือนเคสอื่นๆ": a Critical case reaches the back office the same way as every other case, after it is complete and confirmed. No v5 view and no migration. Critical still gets 1669/1784 at once and asks the pin first.

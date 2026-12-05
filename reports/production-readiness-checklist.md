@@ -42,7 +42,7 @@ Legend:
 | 11 | Root container, no HEALTHCHECK | Root inside the container on a compromise; no restart on a hang | 3 | ✅ `8af480d`, `469ceaf`; verified by building the image |
 | 12 | No migrations; manual GRANT | A new version might not start, or the Pipeline could not read | 3 | ✅ `fa4582a`. The DBA runs `migrations/pipeline_roles.sql` once. |
 | 13 | PDPA retention, notice | Not PDPA compliant | 2 | ⛔ Proposal only (`high-13-14-proposals.md`). Needs N days, the data controller and a contact. |
-| 14 | Unconfirmed critical cases invisible to the back office | A critical case can be missed | 1 | ⛔ Proposal only: v5 view, options A/B/C. Owner's decision. |
+| 14 | Unconfirmed critical cases invisible to the back office | A critical case can be missed | 1 | ✅ Decided C (owner 2026-12-06 02:40): Critical cases are stored like every other case; no v5 view. |
 | 15 | Work not committed | — | — | ✅ All committed on `deploy-readiness` |
 
 ## Priority engine
@@ -64,7 +64,7 @@ Legend:
 
 - [ ] Approve KB `emergency_1669_how_to_call` and `emergency_1784_flood_report`. Confirm the 24-hour, free and LINE ID claims and the call steps, which are still from secondary sources.
 - [ ] Decide #13: retention N, data controller, contact; then the notice text.
-- [ ] Decide #14: option A, B or C.
+- [x] Decide #14: C, same as other cases (owner 2026-12-06 02:40).
 - [ ] DBA: create `pipeline_reader` and `pipeline_contacts_reader` (`migrations/pipeline_roles.sql`).
 - [ ] Set the secrets in the production `.env`:
   - `POSTGRES_PASSWORD`
