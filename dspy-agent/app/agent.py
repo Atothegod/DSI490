@@ -368,6 +368,10 @@ class Agent1:
         # Multi-Case: เจตนาและการยืนยันเป็นตัวแยกเคส ไม่ใช้ระยะทาง
         actives = self.store.active_cases(user["user_ref"])
         has_incident = bool(ex.intents or ex.problem or ex.affected_people.has_anyone())
+        if (ex.intents and set(ex.intents) <= {MessageIntent.QUESTION, MessageIntent.EMOTIONAL}
+                and not ex.affected_people.has_anyone() and ex.help_status != "known"
+                and not any(v is True for v in ex.risk_facts.model_dump().values())):
+            has_incident = False  # "ควรเตรียมอะไรใส่กระเป๋าฉุกเฉิน น้ำยังไม่เข้าบ้าน": answer, no case
         if ex.case_intent == CaseIntent.UNCLEAR and len(actives) > 1 and not selected:
             return self._ask_case_selection(user, actives, message_id, reply)
         if case is None and len(actives) > 1 and has_incident and not selected:
