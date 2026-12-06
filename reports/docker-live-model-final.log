@@ -1,0 +1,193 @@
+Traceback (most recent call last):
+  File "/usr/local/lib/python3.12/site-packages/dspy/adapters/xml_adapter.py", line 176, in parse
+    raise error
+  File "/usr/local/lib/python3.12/site-packages/dspy/adapters/xml_adapter.py", line 169, in parse
+    fields[name] = TypeAdapter(field.annotation).validate_python(value, by_name=True, strict=False)
+                   ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "/usr/local/lib/python3.12/site-packages/pydantic/type_adapter.py", line 410, in validate_python
+    return self.validator.validate_python(
+           ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+pydantic_core._pydantic_core.ValidationError: 5 validation errors for Extraction
+risk_facts.life_threat
+  Input should be a valid boolean, unable to interpret input [type=bool_parsing, input_value='null', input_type=str]
+    For further information visit https://errors.pydantic.dev/2.14/v/bool_parsing
+risk_facts.unsafe_to_evacuate
+  Input should be a valid boolean, unable to interpret input [type=bool_parsing, input_value='null', input_type=str]
+    For further information visit https://errors.pydantic.dev/2.14/v/bool_parsing
+risk_facts.cannot_self_evacuate
+  Input should be a valid boolean, unable to interpret input [type=bool_parsing, input_value='null', input_type=str]
+    For further information visit https://errors.pydantic.dev/2.14/v/bool_parsing
+risk_facts.basic_needs_unmet
+  Input should be a valid boolean, unable to interpret input [type=bool_parsing, input_value='null', input_type=str]
+    For further information visit https://errors.pydantic.dev/2.14/v/bool_parsing
+risk_facts.essential_medication_risk
+  Input should be a valid boolean, unable to interpret input [type=bool_parsing, input_value='null', input_type=str]
+    For further information visit https://errors.pydantic.dev/2.14/v/bool_parsing
+
+The above exception was the direct cause of the following exception:
+
+Traceback (most recent call last):
+  File "/usr/local/lib/python3.12/site-packages/dspy/adapters/chat_adapter.py", line 88, in __call__
+    return super().__call__(lm, lm_kwargs, signature, demos, inputs)
+           ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "/usr/local/lib/python3.12/site-packages/dspy/clients/capabilities.py", line 80, in wrapper
+    return fn(self, lm, lm_kwargs, *args, **kwargs)
+           ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "/usr/local/lib/python3.12/site-packages/dspy/adapters/base.py", line 296, in __call__
+    return self._call_postprocess(processed_signature, signature, responses)
+           ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "/usr/local/lib/python3.12/site-packages/dspy/adapters/base.py", line 195, in _call_postprocess
+    value = self.parse(processed_signature, text)
+            ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "/usr/local/lib/python3.12/site-packages/dspy/utils/callback.py", line 402, in sync_wrapper
+    return fn(instance, *args, **kwargs)
+           ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "/usr/local/lib/python3.12/site-packages/dspy/adapters/xml_adapter.py", line 178, in parse
+    raise AdapterParseError(
+dspy.utils.exceptions.AdapterParseError: Failed to parse field result: 5 validation errors for Extraction
+risk_facts.life_threat
+  Input should be a valid boolean, unable to interpret input [type=bool_parsing, input_value='null', input_type=str]
+    For further information visit https://errors.pydantic.dev/2.14/v/bool_parsing
+risk_facts.unsafe_to_evacuate
+  Input should be a valid boolean, unable to interpret input [type=bool_parsing, input_value='null', input_type=str]
+    For further information visit https://errors.pydantic.dev/2.14/v/bool_parsing
+risk_facts.cannot_self_evacuate
+  Input should be a valid boolean, unable to interpret input [type=bool_parsing, input_value='null', input_type=str]
+    For further information visit https://errors.pydantic.dev/2.14/v/bool_parsing
+risk_facts.basic_needs_unmet
+  Input should be a valid boolean, unable to interpret input [type=bool_parsing, input_value='null', input_type=str]
+    For further information visit https://errors.pydantic.dev/2.14/v/bool_parsing
+risk_facts.essential_medication_risk
+  Input should be a valid boolean, unable to interpret input [type=bool_parsing, input_value='null', input_type=str]
+    For further information visit https://errors.pydantic.dev/2.14/v/bool_parsing
+
+Adapter XMLAdapter failed to parse the LM response. 
+
+LM Response: <result>
+<risk_facts>
+<life_threat>null</life_threat>
+<trapped>true</trapped>
+<water_rising>true</water_rising>
+<unsafe_to_evacuate>null</unsafe_to_evacuate>
+<cannot_self_evacuate>null</cannot_self_evacuate>
+<in_safe_place>false</in_safe_place>
+<basic_needs_unmet>null</basic_needs_unmet>
+<essential_medication_risk>null</essential_medication_risk>
+</risk_facts>
+<risk_fact_evidence>
+<entry key="trapped">ติดอยู่ในบ้าน ออกไม่ได้</entry>
+<entry key="water_rising">น้ำกำลังสูงขึ้น</entry>
+<entry key="in_safe_place">ติดอยู่ในบ้าน ออกไม่ได้</entry>
+</risk_fact_evidence>
+<needs_answer>requested</needs_answer>
+<intents>
+<item>incident</item>
+</intents>
+<case_intent>new_case</case_intent>
+<problem>ติดอยู่ในบ้าน ออกไม่ได้ น้ำกำลังสูงขึ้น ต้องการเรือ</problem>
+<problem_evidence>ติดอยู่ในบ้าน ออกไม่ได้ น้ำกำลังสูงขึ้น ต้องการเรือ</problem_evidence>
+<affected_people>
+<children/>
+<elderly/>
+<disabled/>
+<pregnant_women/>
+<other/>
+</affected_people>
+<affected_people_evidence/>
+<count_unclear>true</count_unclear>
+<context_complete>false</context_complete>
+<context_missing>
+<item>จำนวนผู้ประสบภัย</item>
+</context_missing>
+<context_question>ขอทราบจำนวนผู้ประสบภัยที่ติดอยู่ในบ้านด้วยค่ะ</context_question>
+<correction_acknowledgement/>
+<help_status>known</help_status>
+<help_evidence>ต้องการเรือ</help_evidence>
+<question/>
+</result> 
+
+Expected to find output fields in the LM response: [result] 
+
+
+
+During handling of the above exception, another exception occurred:
+
+Traceback (most recent call last):
+  File "/usr/local/lib/python3.12/site-packages/dspy/_vendor/lm15/providers/base.py", line 774, in _send
+    with self.transport.stream(request) as resp:
+         ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "/usr/local/lib/python3.12/site-packages/dspy/_vendor/lm15/transports/_sync.py", line 359, in stream
+    head = self._read_head(conn, read_timeout=read_timeout)
+           ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "/usr/local/lib/python3.12/site-packages/dspy/_vendor/lm15/transports/_sync.py", line 525, in _read_head
+    raise ReadError("server closed connection before sending response")
+dspy._vendor.lm15.transports._exceptions.ReadError: server closed connection before sending response
+
+The above exception was the direct cause of the following exception:
+
+Traceback (most recent call last):
+  File "/usr/local/lib/python3.12/site-packages/dspy/clients/errors.py", line 115, in error_boundary
+    yield
+  File "/usr/local/lib/python3.12/site-packages/dspy/clients/execution.py", line 502, in execute
+    _attempt(lm, candidate, backend, provider, state, results)
+  File "/usr/local/lib/python3.12/site-packages/dspy/clients/execution.py", line 419, in _attempt
+    response = backend.complete(request)
+               ^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "/usr/local/lib/python3.12/site-packages/dspy/clients/engines/lm15_engine.py", line 157, in complete
+    return repair_tool_arguments(provider.complete(routed))
+                                 ^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "/usr/local/lib/python3.12/site-packages/dspy/_vendor/lm15/providers/_managed.py", line 37, in call
+    return method(_prepare(self), *args, **kwargs)
+           ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "/usr/local/lib/python3.12/site-packages/dspy/_vendor/lm15/providers/base.py", line 710, in complete
+    resp = self._send(req)
+           ^^^^^^^^^^^^^^^
+  File "/usr/local/lib/python3.12/site-packages/dspy/_vendor/lm15/providers/base.py", line 785, in _send
+    raise LM15TransportError(str(exc)) from exc
+dspy._vendor.lm15.errors.TransportError: server closed connection before sending response
+
+The above exception was the direct cause of the following exception:
+
+Traceback (most recent call last):
+  File "<string>", line 9, in <module>
+  File "/app/app/extraction.py", line 114, in __call__
+    out = self.predict(latest_message=text, draft=json.dumps(draft.model_dump(), ensure_ascii=False),
+          ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "/usr/local/lib/python3.12/site-packages/dspy/predict/predict.py", line 144, in __call__
+    return super().__call__(**kwargs)
+           ^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "/usr/local/lib/python3.12/site-packages/dspy/utils/callback.py", line 402, in sync_wrapper
+    return fn(instance, *args, **kwargs)
+           ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "/usr/local/lib/python3.12/site-packages/dspy/primitives/module.py", line 110, in __call__
+    return self.forward(*args, **kwargs)
+           ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "/usr/local/lib/python3.12/site-packages/dspy/predict/predict.py", line 272, in forward
+    completions = adapter(lm, lm_kwargs=config, signature=signature, demos=demos, inputs=kwargs)
+                  ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "/usr/local/lib/python3.12/site-packages/dspy/adapters/chat_adapter.py", line 94, in __call__
+    return self._make_json_adapter_fallback()(lm, lm_kwargs, signature, demos, inputs)
+           ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "/usr/local/lib/python3.12/site-packages/dspy/adapters/chat_adapter.py", line 88, in __call__
+    return super().__call__(lm, lm_kwargs, signature, demos, inputs)
+           ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "/usr/local/lib/python3.12/site-packages/dspy/clients/capabilities.py", line 80, in wrapper
+    return fn(self, lm, lm_kwargs, *args, **kwargs)
+           ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "/usr/local/lib/python3.12/site-packages/dspy/adapters/base.py", line 295, in __call__
+    responses = [lm(candidate, **options) for candidate, options in _candidate_calls(lm, lm_kwargs, request)]
+                 ^^^^^^^^^^^^^^^^^^^^^^^^
+  File "/usr/local/lib/python3.12/site-packages/dspy/utils/callback.py", line 402, in sync_wrapper
+    return fn(instance, *args, **kwargs)
+           ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "/usr/local/lib/python3.12/site-packages/dspy/clients/base_lm.py", line 209, in __call__
+    return finalize(self, call, execute(self, call))
+                                ^^^^^^^^^^^^^^^^^^^
+  File "/usr/local/lib/python3.12/site-packages/dspy/clients/execution.py", line 501, in execute
+    with error_boundary(lm.model, provider=provider, unexpected=True):
+         ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "/usr/local/lib/python3.12/contextlib.py", line 158, in __exit__
+    self.gen.throw(value)
+  File "/usr/local/lib/python3.12/site-packages/dspy/clients/errors.py", line 122, in error_boundary
+    raise error from exc
+dspy.utils.exceptions.LMTransportError: [gemini/gemini-3.1-flash-lite] server closed connection before sending response

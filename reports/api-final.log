@@ -1,0 +1,11 @@
+.............................................F                           [100%]
+=================================== FAILURES ===================================
+___ test_oversized_line_output_never_silently_truncates_summary_with_confirm ___
+dspy-agent/tests/test_api_line.py:179: in test_oversized_line_output_never_silently_truncates_summary_with_confirm
+    assert 'ยาวเกิน' in result[0].get('text','')
+E   AssertionError: assert 'ยาวเกิน' in ''
+E    +  where '' = <built-in method get of dict object at 0x10bf6f180>('text', '')
+E    +    where <built-in method get of dict object at 0x10bf6f180> = {'type': 'flex', 'altText': 'Flood Care · ค่อย ๆ ไปทีละขั้น\nข้อความยาวเกินขอบเขตการแสดงผลของ LINE ค่ะ กรุณาแบ่งรายละเ...'type': 'action', 'action': {'type': 'postback', 'label': '✎ แก้ไข', 'data': 'edit=case:1', 'displayText': 'แก้ไข'}}]}}.get
+=========================== short test summary info ============================
+FAILED dspy-agent/tests/test_api_line.py::test_oversized_line_output_never_silently_truncates_summary_with_confirm
+1 failed, 45 passed in 1.33s

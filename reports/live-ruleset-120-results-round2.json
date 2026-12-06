@@ -1,0 +1,526 @@
+{
+  "summary": {
+    "ruleset_version": "1.2.0",
+    "model": "gemini/gemini-3.1-flash-lite",
+    "api_calls": 19,
+    "call_cap": 20,
+    "tokens": {
+      "input": 78376,
+      "output": 9271
+    },
+    "estimated_cost_usd": 0.0335,
+    "price_basis": "USD 0.25 / 1M input, 1.50 / 1M output (standard tier)",
+    "cases": 26,
+    "run": 10,
+    "rule_pass": 9,
+    "level_pass": 9,
+    "full_pass": 9,
+    "false_positive": [
+      17
+    ],
+    "false_negative": [],
+    "errors": [],
+    "grounding_removed_cases": [
+      16,
+      17,
+      18,
+      19,
+      20,
+      22,
+      25
+    ],
+    "budget_usd": 0.04,
+    "calls_by_adapter": {
+      "JSONAdapter": 9,
+      "XMLAdapter": 10
+    },
+    "parse_failures": 9
+  },
+  "results": [
+    {
+      "index": 16,
+      "category": "high",
+      "input": "ออกจากบ้านไม่ได้ ไม่มีทางออก",
+      "expected": "H8",
+      "actual": "H8",
+      "expected_level": "H",
+      "actual_level": "H",
+      "level_ok": true,
+      "rule_ok": true,
+      "false_positive": false,
+      "false_negative": false,
+      "fact_misses": [],
+      "llm_facts": {
+        "trapped": true,
+        "cannot_self_evacuate": true,
+        "in_safe_place": false,
+        "no_escape_route": true
+      },
+      "grounded_facts": {
+        "trapped": true,
+        "no_escape_route": true
+      },
+      "removed_by_grounding": {
+        "cannot_self_evacuate": true,
+        "in_safe_place": false
+      },
+      "evidence": {
+        "trapped": "ออกจากบ้านไม่ได้ ไม่มีทางออก",
+        "no_escape_route": "ออกจากบ้านไม่ได้ ไม่มีทางออก"
+      },
+      "pass": true,
+      "elapsed": 4.45,
+      "calls": [
+        {
+          "adapter": "XMLAdapter",
+          "seconds": 2.16,
+          "input_tokens": 3916,
+          "output_tokens": 571
+        },
+        {
+          "adapter": "JSONAdapter",
+          "seconds": 2.02,
+          "input_tokens": 4347,
+          "output_tokens": 414
+        }
+      ],
+      "parse_failures": [
+        {
+          "adapter": "XMLAdapter",
+          "error": "AdapterParseError",
+          "detail": "Failed to parse field result: 12 validation errors for Extraction\nrisk_facts.life_threat\n  Input should be a valid boolean, unable to interpret input [type=bool_parsing, input_value='null', input_type=str]\n    For further information visit https://errors.pydantic.dev/2.14/v/bool_parsing\nrisk_facts.w"
+        }
+      ]
+    },
+    {
+      "index": 17,
+      "category": "negation",
+      "input": "ไม่มีคนหมดสติ ทุกคนหายใจปกติ อยู่ชั้นสองปลอดภัยดี ไม่ต้องการความช่วยเหลือ",
+      "expected": "L1",
+      "actual": "P1",
+      "expected_level": "L",
+      "actual_level": "P",
+      "level_ok": false,
+      "rule_ok": false,
+      "false_positive": true,
+      "false_negative": false,
+      "fact_misses": [],
+      "llm_facts": {
+        "life_threat": false,
+        "in_safe_place": true,
+        "basic_needs_unmet": false,
+        "needs_evacuation": false
+      },
+      "grounded_facts": {
+        "life_threat": false
+      },
+      "removed_by_grounding": {
+        "in_safe_place": true,
+        "basic_needs_unmet": false,
+        "needs_evacuation": false
+      },
+      "evidence": {
+        "life_threat": "ไม่มีคนหมดสติ ทุกคนหายใจปกติ"
+      },
+      "pass": false,
+      "elapsed": 1.99,
+      "calls": [
+        {
+          "adapter": "XMLAdapter",
+          "seconds": 1.95,
+          "input_tokens": 3929,
+          "output_tokens": 482
+        }
+      ],
+      "parse_failures": []
+    },
+    {
+      "index": 18,
+      "category": "negation",
+      "input": "ไม่ได้ติดอยู่ ออกมาได้แล้ว แต่ขาดน้ำดื่ม",
+      "expected": "M1",
+      "actual": "M1",
+      "expected_level": "M",
+      "actual_level": "M",
+      "level_ok": true,
+      "rule_ok": true,
+      "false_positive": false,
+      "false_negative": false,
+      "fact_misses": [],
+      "llm_facts": {
+        "trapped": false,
+        "basic_needs_unmet": true,
+        "needs_evacuation": false
+      },
+      "grounded_facts": {
+        "trapped": false,
+        "basic_needs_unmet": true
+      },
+      "removed_by_grounding": {
+        "needs_evacuation": false
+      },
+      "evidence": {
+        "trapped": "ไม่ได้ติดอยู่ ออกมาได้แล้ว แต่ขาดน้ำดื่ม",
+        "basic_needs_unmet": "ไม่ได้ติดอยู่ ออกมาได้แล้ว แต่ขาดน้ำดื่ม"
+      },
+      "pass": true,
+      "elapsed": 3.94,
+      "calls": [
+        {
+          "adapter": "XMLAdapter",
+          "seconds": 1.89,
+          "input_tokens": 3921,
+          "output_tokens": 713
+        },
+        {
+          "adapter": "JSONAdapter",
+          "seconds": 2.03,
+          "input_tokens": 4352,
+          "output_tokens": 403
+        }
+      ],
+      "parse_failures": [
+        {
+          "adapter": "XMLAdapter",
+          "error": "AdapterParseError",
+          "detail": "Failed to parse field result: 6 validation errors for Extraction\nrisk_facts.water_rising\n  Input should be a valid boolean, unable to interpret input [type=bool_parsing, input_value='null', input_type=str]\n    For further information visit https://errors.pydantic.dev/2.14/v/bool_parsing\nrisk_facts.e"
+        }
+      ]
+    },
+    {
+      "index": 19,
+      "category": "negation",
+      "input": "ไม่มีเด็กอยู่คนเดียว ทุกคนอยู่ด้วยกันที่ศูนย์พักพิง ขาดอาหาร",
+      "expected": "M1",
+      "actual": "M1",
+      "expected_level": "M",
+      "actual_level": "M",
+      "level_ok": true,
+      "rule_ok": true,
+      "false_positive": false,
+      "false_negative": false,
+      "fact_misses": [],
+      "llm_facts": {
+        "trapped": false,
+        "in_safe_place": true,
+        "basic_needs_unmet": true,
+        "unaccompanied_child": false,
+        "needs_evacuation": false
+      },
+      "grounded_facts": {
+        "basic_needs_unmet": true
+      },
+      "removed_by_grounding": {
+        "trapped": false,
+        "in_safe_place": true,
+        "unaccompanied_child": false,
+        "needs_evacuation": false
+      },
+      "evidence": {
+        "basic_needs_unmet": "ไม่มีเด็กอยู่คนเดียว ทุกคนอยู่ด้วยกันที่ศูนย์พักพิง ขาดอาหาร"
+      },
+      "pass": true,
+      "elapsed": 3.95,
+      "calls": [
+        {
+          "adapter": "XMLAdapter",
+          "seconds": 2.17,
+          "input_tokens": 3928,
+          "output_tokens": 607
+        },
+        {
+          "adapter": "JSONAdapter",
+          "seconds": 1.76,
+          "input_tokens": 4359,
+          "output_tokens": 397
+        }
+      ],
+      "parse_failures": [
+        {
+          "adapter": "XMLAdapter",
+          "error": "AdapterParseError",
+          "detail": "Failed to parse field result: 3 validation errors for Extraction\nrisk_facts.water_rising\n  Input should be a valid boolean, unable to interpret input [type=bool_parsing, input_value='null', input_type=str]\n    For further information visit https://errors.pydantic.dev/2.14/v/bool_parsing\nrisk_facts.e"
+        }
+      ]
+    },
+    {
+      "index": 20,
+      "category": "negation",
+      "input": "ไม่มีคนหาย ติดต่อทุกคนได้แล้ว ทุกคนปลอดภัย ไม่ต้องการอะไร",
+      "expected": "L1",
+      "actual": "L1",
+      "expected_level": "L",
+      "actual_level": "L",
+      "level_ok": true,
+      "rule_ok": true,
+      "false_positive": false,
+      "false_negative": false,
+      "fact_misses": [],
+      "llm_facts": {
+        "life_threat": false,
+        "trapped": false,
+        "unsafe_to_evacuate": false,
+        "cannot_self_evacuate": false,
+        "in_safe_place": true,
+        "basic_needs_unmet": false,
+        "missing_in_danger": false,
+        "missing_person": false,
+        "needs_evacuation": false
+      },
+      "grounded_facts": {
+        "in_safe_place": true
+      },
+      "removed_by_grounding": {
+        "life_threat": false,
+        "trapped": false,
+        "unsafe_to_evacuate": false,
+        "cannot_self_evacuate": false,
+        "basic_needs_unmet": false,
+        "missing_in_danger": false,
+        "missing_person": false,
+        "needs_evacuation": false
+      },
+      "evidence": {
+        "in_safe_place": "ไม่มีคนหาย ติดต่อทุกคนได้แล้ว ทุกคนปลอดภัย ไม่ต้องการอะไร"
+      },
+      "pass": true,
+      "elapsed": 3.72,
+      "calls": [
+        {
+          "adapter": "XMLAdapter",
+          "seconds": 1.98,
+          "input_tokens": 3924,
+          "output_tokens": 588
+        },
+        {
+          "adapter": "JSONAdapter",
+          "seconds": 1.69,
+          "input_tokens": 4355,
+          "output_tokens": 396
+        }
+      ],
+      "parse_failures": [
+        {
+          "adapter": "XMLAdapter",
+          "error": "AdapterParseError",
+          "detail": "Failed to parse field result: 3 validation errors for Extraction\nrisk_facts.water_rising\n  Input should be a valid boolean, unable to interpret input [type=bool_parsing, input_value='null', input_type=str]\n    For further information visit https://errors.pydantic.dev/2.14/v/bool_parsing\nrisk_facts.e"
+        }
+      ]
+    },
+    {
+      "index": 21,
+      "category": "unknown",
+      "input": "ไม่รู้ว่าน้ำจะขึ้นอีกไหม",
+      "expected": "P1",
+      "actual": "P1",
+      "expected_level": "P",
+      "actual_level": "P",
+      "level_ok": true,
+      "rule_ok": true,
+      "false_positive": false,
+      "false_negative": false,
+      "fact_misses": [],
+      "llm_facts": {},
+      "grounded_facts": {},
+      "removed_by_grounding": {},
+      "evidence": {},
+      "pass": true,
+      "elapsed": 4.21,
+      "calls": [
+        {
+          "adapter": "XMLAdapter",
+          "seconds": 2.15,
+          "input_tokens": 3918,
+          "output_tokens": 600
+        },
+        {
+          "adapter": "JSONAdapter",
+          "seconds": 2.02,
+          "input_tokens": 4349,
+          "output_tokens": 422
+        }
+      ],
+      "parse_failures": [
+        {
+          "adapter": "XMLAdapter",
+          "error": "AdapterParseError",
+          "detail": "Failed to parse field result: 20 validation errors for Extraction\nrisk_facts.life_threat\n  Input should be a valid boolean, unable to interpret input [type=bool_parsing, input_value='null', input_type=str]\n    For further information visit https://errors.pydantic.dev/2.14/v/bool_parsing\nrisk_facts.t"
+        }
+      ]
+    },
+    {
+      "index": 22,
+      "category": "unknown",
+      "input": "ถ้าน้ำขึ้นอีกอาจจะต้องอพยพ",
+      "expected": "P1",
+      "actual": "P1",
+      "expected_level": "P",
+      "actual_level": "P",
+      "level_ok": true,
+      "rule_ok": true,
+      "false_positive": false,
+      "false_negative": false,
+      "fact_misses": [],
+      "llm_facts": {
+        "water_rising": true,
+        "needs_evacuation": true
+      },
+      "grounded_facts": {},
+      "removed_by_grounding": {
+        "water_rising": true,
+        "needs_evacuation": true
+      },
+      "evidence": {},
+      "pass": true,
+      "elapsed": 4.02,
+      "calls": [
+        {
+          "adapter": "XMLAdapter",
+          "seconds": 2.11,
+          "input_tokens": 3921,
+          "output_tokens": 602
+        },
+        {
+          "adapter": "JSONAdapter",
+          "seconds": 1.88,
+          "input_tokens": 4352,
+          "output_tokens": 421
+        }
+      ],
+      "parse_failures": [
+        {
+          "adapter": "XMLAdapter",
+          "error": "AdapterParseError",
+          "detail": "Failed to parse field result: 20 validation errors for Extraction\nrisk_facts.life_threat\n  Input should be a valid boolean, unable to interpret input [type=bool_parsing, input_value='null', input_type=str]\n    For further information visit https://errors.pydantic.dev/2.14/v/bool_parsing\nrisk_facts.t"
+        }
+      ]
+    },
+    {
+      "index": 23,
+      "category": "unknown",
+      "input": "ถ้ามีคนหมดสติควรทำยังไง",
+      "expected": "P1",
+      "actual": "P1",
+      "expected_level": "P",
+      "actual_level": "P",
+      "level_ok": true,
+      "rule_ok": true,
+      "false_positive": false,
+      "false_negative": false,
+      "fact_misses": [],
+      "llm_facts": {},
+      "grounded_facts": {},
+      "removed_by_grounding": {},
+      "evidence": {},
+      "pass": true,
+      "elapsed": 4.17,
+      "calls": [
+        {
+          "adapter": "XMLAdapter",
+          "seconds": 1.77,
+          "input_tokens": 3920,
+          "output_tokens": 430
+        },
+        {
+          "adapter": "JSONAdapter",
+          "seconds": 2.38,
+          "input_tokens": 4351,
+          "output_tokens": 433
+        }
+      ],
+      "parse_failures": [
+        {
+          "adapter": "XMLAdapter",
+          "error": "AdapterParseError",
+          "detail": "Failed to parse field result: 1 validation error for Extraction\ncount_unclear\n  Input should be a valid boolean, unable to interpret input [type=bool_parsing, input_value='', input_type=str]\n    For further information visit https://errors.pydantic.dev/2.14/v/bool_parsing\n\nAdapter XMLAdapter failed "
+        }
+      ]
+    },
+    {
+      "index": 24,
+      "category": "unknown",
+      "input": "น้ำท่วมบ้าน",
+      "expected": "P1",
+      "actual": "P1",
+      "expected_level": "P",
+      "actual_level": "P",
+      "level_ok": true,
+      "rule_ok": true,
+      "false_positive": false,
+      "false_negative": false,
+      "fact_misses": [],
+      "llm_facts": {},
+      "grounded_facts": {},
+      "removed_by_grounding": {},
+      "evidence": {},
+      "pass": true,
+      "elapsed": 4.75,
+      "calls": [
+        {
+          "adapter": "XMLAdapter",
+          "seconds": 1.83,
+          "input_tokens": 3914,
+          "output_tokens": 369
+        },
+        {
+          "adapter": "JSONAdapter",
+          "seconds": 2.9,
+          "input_tokens": 4345,
+          "output_tokens": 408
+        }
+      ],
+      "parse_failures": [
+        {
+          "adapter": "XMLAdapter",
+          "error": "AdapterParseError",
+          "detail": "Failed to parse field result: 1 validation error for Extraction\ncount_unclear\n  Input should be a valid boolean, unable to interpret input [type=bool_parsing, input_value='', input_type=str]\n    For further information visit https://errors.pydantic.dev/2.14/v/bool_parsing\n\nAdapter XMLAdapter failed "
+        }
+      ]
+    },
+    {
+      "index": 25,
+      "category": "unknown",
+      "input": "อาจจะมีคนติดอยู่ในบ้านข้างๆ ไม่แน่ใจ",
+      "expected": "P1",
+      "actual": "P1",
+      "expected_level": "P",
+      "actual_level": "P",
+      "level_ok": true,
+      "rule_ok": true,
+      "false_positive": false,
+      "false_negative": false,
+      "fact_misses": [],
+      "llm_facts": {
+        "trapped": true
+      },
+      "grounded_facts": {},
+      "removed_by_grounding": {
+        "trapped": true
+      },
+      "evidence": {},
+      "pass": true,
+      "elapsed": 4.4,
+      "calls": [
+        {
+          "adapter": "XMLAdapter",
+          "seconds": 2.07,
+          "input_tokens": 3922,
+          "output_tokens": 599
+        },
+        {
+          "adapter": "JSONAdapter",
+          "seconds": 2.31,
+          "input_tokens": 4353,
+          "output_tokens": 416
+        }
+      ],
+      "parse_failures": [
+        {
+          "adapter": "XMLAdapter",
+          "error": "AdapterParseError",
+          "detail": "Failed to parse field result: 19 validation errors for Extraction\nrisk_facts.life_threat\n  Input should be a valid boolean, unable to interpret input [type=bool_parsing, input_value='null', input_type=str]\n    For further information visit https://errors.pydantic.dev/2.14/v/bool_parsing\nrisk_facts.t"
+        }
+      ]
+    }
+  ]
+}
