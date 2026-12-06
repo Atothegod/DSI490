@@ -1,5 +1,4 @@
-# Production baseline. For local development add the override:
-#   docker compose -f docker-compose.yml -f docker-compose.dev.yml up
+# Production baseline. For local development use `python -m app.dev_chat` (see README).
 # POSTGRES_PASSWORD must be set (in the shell or a root .env file that is not committed).
 # Use letters and digits only, because it is also placed in DATABASE_URL.
 services:

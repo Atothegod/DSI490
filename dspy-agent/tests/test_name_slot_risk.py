@@ -297,10 +297,17 @@ def test_introduced_name_with_a_risk_keeps_the_name_and_the_risk():
     ("แม่นวล", "แม่นวล", None), ("ลูกจันทร์", "ลูกจันทร์", None), ("พ่อใหญ่", "พ่อใหญ่", None),
     ("สมชาย ใจดี", "สมชาย", "ใจดี"), ("ผมชื่อวิชัย", "วิชัย", None), ("นางสาวมาลี ใจงาม", "มาลี", "ใจงาม"),
 ])
-def test_real_names_are_still_saved_directly(text, first, last):
+def test_real_names_are_kept_locally_and_saved_after_confirmation_if_needed(text, first, last):
     a = agent()
     reach(a, "first_name", *WAIT_FIRST_NAME)
-    _, case = send(a, text)
+    out, case = send(a, text)
+    if text.startswith(("ผมชื่อ", "นางสาว")):
+        assert out.pending_question != "contact_name_confirmation"
+    else:
+        assert out.pending_question == "contact_name_confirmation"
+        assert case.personal.first_name is None and case.personal.last_name is None
+        a.handle("u", postback=out.quick_replies[0].data)
+        case = a.store.load_case(out.case_id)
     assert a.model.calls == []
     assert (case.personal.first_name, case.personal.last_name) == (first, last)
 

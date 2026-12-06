@@ -79,12 +79,8 @@ def parse_webhook(body: dict, *, salt: str) -> list[LineInput]:
         src = ev.get("source", {})
         if src.get("type") != "user" or not src.get("userId") or ev.get("mode", "active") != "active":
             continue
-        common = dict(
-            user_id=internal_user_id(src["userId"], salt),
-            line_user_id=src["userId"],
-            reply_token=ev.get("replyToken"),
-            event_id=ev.get("webhookEventId"),
-        )
+        common = {"user_id": internal_user_id(src["userId"], salt), "line_user_id": src["userId"],
+                  "reply_token": ev.get("replyToken"), "event_id": ev.get("webhookEventId")}
         if ev.get("type") == "postback":
             out.append(LineInput(kind="postback", postback=ev.get("postback", {}).get("data", ""), **common))
         elif ev.get("type") == "message":
@@ -112,6 +108,11 @@ def _split_text(text: str) -> list[str]:
     return [p for p in parts if p][:MAX_MESSAGES]
 
 
+def _is_primary(data: str | None) -> bool:
+    data = data or ""
+    return data == "consent=yes" or data.startswith(("confirm=", "people_confirm=yes:", "reuse_contact=yes:", "intake="))
+
+
 def _button_label(reply) -> str:
     """Decorate LINE's native buttons; keep the original postback/display text."""
     data = reply.data or ""
@@ -119,7 +120,7 @@ def _button_label(reply) -> str:
         icon = "⌖"
     elif data.startswith("edit="):
         icon = "✎"
-    elif data == "consent=yes" or data.startswith(("confirm=", "people_confirm=yes:", "reuse_contact=yes:", "intake=")):
+    elif _is_primary(data):
         icon = "✓"
     elif data == "new_case":
         icon = "＋"
@@ -145,7 +146,13 @@ def build_flex_message(output: TurnOutput) -> dict | None:
         return None
     actions = [q for q in replies if q.type == "postback"]
     data = [q.data or "" for q in replies]
-    if "consent=yes" in data:
+    if output.output_text.startswith("เป็นเหตุฉุกเฉิน"):
+        title, caption = "เหตุฉุกเฉิน", "โทรขอความช่วยเหลือทันที"
+    elif any(d.startswith("risk_confirm=") for d in data):
+        title, caption = "ยืนยันอาการ", "ตอบตามอาการที่ถามในข้อความนี้"
+    elif any(d.startswith(("risk_review=", "case_select=", "incident_focus=")) for d in data):
+        title, caption = "เลือกเรื่องที่ต้องการตอบ", "เลือกบ้านหรือเรื่องที่ตรงกับข้อความของคุณ"
+    elif "consent=yes" in data:
         title, caption = "ก่อนเริ่มคุยกัน", "คุณเลือกได้ว่าจะให้ใช้ข้อมูลหรือไม่"
     elif any(d.startswith("confirm=") for d in data):
         title, caption = "ตรวจสอบข้อมูลก่อนส่งต่อ", "ตรวจให้ถูกต้อง แล้วกดยืนยันด้านล่าง"
@@ -156,9 +163,9 @@ def build_flex_message(output: TurnOutput) -> dict | None:
     elif any(q.type == "location" for q in replies):
         title, caption = "แชร์จุดที่ต้องการความช่วยเหลือ", "กดปุ่มแชร์ตำแหน่งใต้ข้อความนี้"
     elif output.intake_status and output.intake_status.value == "confirmed":
-        title, caption = "บันทึกข้อมูลแล้ว", "แจ้งเพิ่มเติมในแชตนี้ได้เสมอ"
+        title, caption = "ยืนยันข้อมูลแล้ว", "พิมพ์แจ้งเพิ่มเติมในแชตนี้ได้เลย"
     else:
-        title, caption = "ค่อย ๆ ไปทีละขั้น", "เลือกตัวเลือกด้านล่าง หรือพิมพ์ตอบได้เลย"
+        title, caption = "ตอบกลับได้เลย", "กดตัวเลือกหรือพิมพ์ตอบได้ค่ะ"
     contents = {
         "type": "bubble", "size": "mega",
         "header": {"type": "box", "layout": "vertical", "backgroundColor": "#EDF7F2",
@@ -172,8 +179,7 @@ def build_flex_message(output: TurnOutput) -> dict | None:
     if actions:
         buttons = []
         for q in actions:
-            primary = (q.data == "consent=yes" or (q.data or "").startswith(
-                ("confirm=", "people_confirm=yes:", "reuse_contact=yes:", "intake=")))
+            primary = _is_primary(q.data)
             button = {"type": "button", "height": "sm", "style": "primary" if primary else "secondary",
                       "action": _postback_action(q)}
             if primary:
@@ -197,12 +203,7 @@ def build_messages(output: TurnOutput, *, style: Literal["flex", "text"] = "flex
     card = build_flex_message(output) if style == "flex" and not oversized else None
     messages = [card] if card else [{"type": "text", "text": t} for t in _split_text(output.output_text)]
     if output.quick_replies and messages:
-        items = []
-        for q in output.quick_replies[:MAX_QUICK_REPLIES]:
-            if q.type == "location":
-                action = {"type": "location", "label": _button_label(q)}
-            else:
-                action = _postback_action(q)
-            items.append({"type": "action", "action": action})
-        messages[-1]["quickReply"] = {"items": items}
+        messages[-1]["quickReply"] = {"items": [
+            {"type": "action", "action": {"type": "location", "label": _button_label(q)} if q.type == "location"
+             else _postback_action(q)} for q in output.quick_replies[:MAX_QUICK_REPLIES]]}
     return messages

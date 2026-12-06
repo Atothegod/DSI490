@@ -1,9 +1,3 @@
-"""
-Case State + Slot Manager + Summary Generator
-Case เป็นภาพรวมของเคสหนึ่งเคสที่ store.py โหลดจากและบันทึกลงหลายตาราง
-ไม่เรียก LLM ทุกฟังก์ชันให้ผลแน่นอน
-"""
-
 from __future__ import annotations
 
 import re
@@ -40,6 +34,15 @@ SLOT_ORDER = (SlotName.PROBLEM, SlotName.AFFECTED_PEOPLE, SlotName.LOCATION,
               SlotName.FIRST_NAME, SlotName.LAST_NAME, SlotName.PHONE_NUMBER)
 
 
+class RiskConfirmation(StrictModel):
+    question_id: str
+    draft_rev: int
+    fact: Literal["life_threat", "missing_in_danger"]
+    source_message_id: str
+    clause: str
+    question: str
+
+
 class Case(StrictModel):
     case_id: str
     user_ref: str
@@ -52,7 +55,7 @@ class Case(StrictModel):
     confirmed_at: datetime | None = None
 
     # Draft (case_drafts)
-    incident: IncidentData = Field(default_factory=IncidentData)  # problem รวมสถานการณ์และความต้องการ = ข้อความต้นฉบับของผู้ใช้ (ผ่าน Privacy Filter)
+    incident: IncidentData = Field(default_factory=IncidentData)  # ร่างที่บันทึกใช้ฉบับล่าสุด ข้อความต้นฉบับอยู่ใน case_raw_messages
     problem_display: str | None = None  # ฉบับปัจจุบันจาก LLM ใช้แสดงสรุปและส่ง Pipeline หลังผู้ใช้ยืนยัน
     editing: bool = False  # มีร่างการแก้ไขของเคสที่ยืนยันแล้ว
     draft_round: int = 1  # ร่างแรก = 1, ร่างแก้ V1 = 2, ...
@@ -75,17 +78,18 @@ class Case(StrictModel):
     last_intents: list[str] = Field(default_factory=list)
     context_complete: bool = False
     context_question: str | None = None
+    risk_confirmation: RiskConfirmation | None = Field(default=None, exclude_if=lambda question: question is None)
     context_paused: bool = False  # ถามรายละเอียดครบเพดานแล้วยังไม่ครบ: หยุดถาม ไม่ถือว่าครบ แจ้งผู้ใช้ครั้งเดียว
 
-    # Priority ตาม Ruleset 1.2.0: tri-state facts และหลักฐานราย fact เก็บภายใน
+    # Priority: tri-state facts และหลักฐานราย fact เก็บภายใน
     priority: CasePriority = Field(default_factory=initial_priority)
     priority_facts: RiskFacts = Field(default_factory=RiskFacts)
     risk_fact_evidence: dict[str, str] = Field(default_factory=dict)
     emergency_notified: bool = False
     hotlines_given: bool = False  # 1669/1784 lines already given in this case (any level)
-    # Ruleset 1.2.0: medical downgrades wait for the reporter's confirmation {fact: quote}
+    # Medical downgrades wait for the reporter's confirmation {fact: quote}
     pending_downgrade: dict[str, str] = Field(default_factory=dict)
-    pending_contact_name: list[str] | None = None
+    pending_contact_name: list[str | None] | None = None
     pending_people_confirmation: AffectedPeople | None = None
     pending_people_label: str | None = None
     people_repeat: bool = False  # pending_people_confirmation asks "same person or another?"
@@ -193,8 +197,6 @@ def refresh_slots(case: Case) -> None:
     }
     for slot, is_filled in filled.items():
         state = case.slots[slot]
-        if is_filled is None:
-            continue
         new = SlotStatus.FILLED if is_filled else SlotStatus.MISSING
         if new != state.status:
             state.status = new
@@ -264,9 +266,8 @@ def mask_phone(phone: str) -> str:
 
 
 def people_text(case: Case) -> str:
-    people = case.incident.affected_people
-    parts = [f"{AFFECTED_LABELS_TH[g]} {getattr(people, g)} คน" for g in AFFECTED_GROUPS if getattr(people, g) is not None]
-    return ", ".join(parts)
+    people = case.incident.affected_people.model_dump()
+    return ", ".join(f"{AFFECTED_LABELS_TH[g]} {people[g]} คน" for g in AFFECTED_GROUPS if people[g] is not None)
 
 
 def append_raw(old: str | None, new: str) -> str:
@@ -280,22 +281,22 @@ def append_raw(old: str | None, new: str) -> str:
 def summary_text(case: Case) -> str:
     p = case.personal
     lines = [
-        "สรุปข้อมูลการแจ้งเหตุ",
-        f"1. ปัญหาที่พบ: {case.problem_text}",
-        f"2. จำนวนผู้ประสบภัย: {people_text(case)}",
-        "3. จุดเกิดเหตุ: ได้รับหมุดจุดเกิดเหตุผ่าน LINE แล้ว",
-        f"4. ข้อมูลผู้ติดต่อ: {p.first_name} {p.last_name} · {mask_phone(p.phone_number or '')}",
+        "สรุปเรื่องที่แจ้ง",
+        f"เหตุการณ์: {case.problem_text}",
+        f"คนที่ต้องการความช่วยเหลือ: {people_text(case)}",
+        "จุดเกิดเหตุ: ได้รับหมุดแล้ว",
+        f"ติดต่อกลับ: {p.first_name} {p.last_name} · {mask_phone(p.phone_number or '')}",
     ]
     if case.address_masked:
-        lines.append("หมายเหตุ: บ้านเลขที่ หมู่ ซอย และถนนที่พิมพ์มาถูกปิดไว้ ระบบใช้หมุดจุดเกิดเหตุเป็นตำแหน่งหลัก")
-    lines.append("กรุณาตรวจสอบข้อมูล หากถูกต้องกด [ยืนยันข้อมูล] หากต้องการเปลี่ยนกด [แก้ไขข้อมูล]")
+        lines.append("เราใช้หมุดเป็นตำแหน่งหลักค่ะ บ้านเลขที่ หมู่ ซอย และถนนที่พิมพ์มาจึงไม่แสดงในสรุปนี้")
+    lines.append("ลองดูสรุปนี้นะคะ ถ้าตรงกับที่แจ้ง กด “ยืนยันข้อมูล” หากมีอะไรเปลี่ยน กด “แก้ไขข้อมูล” ค่ะ")
     return "\n".join(lines)
 
 
 def missing_notice(slots: list[SlotName]) -> str:
     names = ", ".join(SLOT_LABELS_TH[s] for s in slots)
-    return (f"ข้อมูลที่แจ้งไว้เกือบครบแล้วค่ะ ยังขาดข้อมูล {names} ซึ่งจำเป็นสำหรับการยืนยันการแจ้งเหตุ\n\n"
-            "เมื่อสะดวก สามารถส่งข้อมูลเพิ่มเติมได้เลยค่ะ ระบบจะเก็บข้อมูลที่แจ้งไว้ก่อนหน้าให้ ไม่จำเป็นต้องเริ่มใหม่")
+    return (f"ข้อมูลที่เล่าไว้ยังอยู่ค่ะ ก่อนยืนยันเรื่องนี้ยังต้องใช้ {names}\n\n"
+            "เมื่อพร้อม ส่งเพิ่มได้เลยค่ะ ไม่ต้องเริ่มใหม่")
 
 
 def version_snapshot(case: Case) -> dict:

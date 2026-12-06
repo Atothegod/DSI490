@@ -31,9 +31,12 @@ from fastapi import Depends, FastAPI, Header, HTTPException, Request, Response
 from fastapi.openapi.docs import get_redoc_html, get_swagger_ui_html
 from fastapi.responses import FileResponse
 from pydantic import BaseModel, Field, model_validator
+from starlette.concurrency import run_in_threadpool
 
 from .agent import Agent1
+from .case import Case
 from .knowledge import DEFAULT_THRESHOLD, KnowledgeBase, missing_emergency_contacts
+from .line_adapter import LineInput, build_messages, parse_webhook, verify_signature
 from .response import ResponseGenerator
 from .schemas import TurnOutput, now_bkk
 from .store import Store
@@ -178,12 +181,17 @@ def configure_dspy() -> str:
     return model
 
 
-def push_line(line_user_id: str, output: TurnOutput) -> None:
-    from .line_adapter import build_messages
+def _line_post(path: str, body: dict) -> httpx.Response:
     token = os.environ["LINE_CHANNEL_ACCESS_TOKEN"]
-    httpx.post(f"{line_api()}/push", headers={"Authorization": "Bearer " + token},
-               json={"to": line_user_id, "messages": build_messages(output, style=os.getenv("LINE_MESSAGE_STYLE", "flex"))},
-               timeout=10).raise_for_status()
+    return httpx.post(f"{line_api()}/{path}", headers={"Authorization": "Bearer " + token}, json=body, timeout=10)
+
+
+def _messages(output: TurnOutput) -> list[dict]:
+    return build_messages(output, style=os.getenv("LINE_MESSAGE_STYLE", "flex"))
+
+
+def push_line(line_user_id: str, output: TurnOutput) -> None:
+    _line_post("push", {"to": line_user_id, "messages": _messages(output)}).raise_for_status()
 
 
 MAX_PUSH_ATTEMPTS = 6
@@ -274,28 +282,22 @@ async def lifespan(app: FastAPI):
     recover_inbox(stale_after_seconds=0)  # events left by a previous process
     stop = threading.Event()
 
+    jobs = {"inbox recovery": recover_inbox,
+            "push retry": lambda: retry_pushes(app.state.store),
+            "held message": lambda: drain_held(app.state.agent, app.state.store),
+            "reminder": lambda: send_reminders(app.state.agent, app.state.store)}
+
     def background():
         tick = 0
         while not stop.wait(15):
             tick += 1
-            try:
-                recover_inbox()
-            except Exception as exc:
-                log.error("inbox recovery failed: %s", type(exc).__name__)
-            try:
-                retry_pushes(app.state.store)
-            except Exception as exc:
-                log.error("push retry job failed: %s", type(exc).__name__)
-            try:
-                drain_held(app.state.agent, app.state.store)
-            except Exception as exc:
-                log.error("held message job failed: %s", type(exc).__name__)
-            if tick % 4:
-                continue
-            try:
-                send_reminders(app.state.agent, app.state.store)
-            except Exception as exc:
-                log.error("reminder job failed: %s", type(exc).__name__)
+            for name, job in jobs.items():
+                if name == "reminder" and tick % 4:
+                    continue  # once a minute
+                try:
+                    job()
+                except Exception as exc:
+                    log.error("%s job failed: %s", name, type(exc).__name__)
 
     worker = threading.Thread(target=background, daemon=True)
     worker.start()
@@ -361,8 +363,7 @@ def chat(payload: ChatRequest) -> TurnOutput:
 @app.get("/dev/chat", include_in_schema=False)
 def dev_chat(request: Request) -> FileResponse:
     """หน้าแชตจำลอง LINE สำหรับทดสอบ เรียก POST /chat เหมือนกัน"""
-    if is_production():
-        raise HTTPException(status_code=404, detail="Not found")
+    require_development()
     response = FileResponse(APP_DIR / "static" / "chat.html")
     response.headers["Cache-Control"] = "no-store"
     token = getattr(app.state, "local_inspector_token", None)
@@ -372,8 +373,7 @@ def dev_chat(request: Request) -> FileResponse:
 
 
 def require_local_inspector(request: Request):
-    if is_production():
-        raise HTTPException(status_code=404, detail="Not found")
+    require_development()
     token = getattr(app.state, "local_inspector_token", None)
     if not token:
         raise HTTPException(status_code=404, detail="Local inspector is disabled")
@@ -383,8 +383,7 @@ def require_local_inspector(request: Request):
         raise HTTPException(status_code=403, detail="Forbidden")
 
 
-def inspection_priority(payload: str) -> dict | None:
-    priority = json.loads(payload).get("priority")
+def inspection_priority(priority: dict | None) -> dict | None:
     if priority and priority.get("rule_id") == "P1":
         return {**{k: v for k, v in priority.items() if k != "level"}, "status": "pending_assessment"}
     return priority
@@ -401,17 +400,25 @@ def local_inspector(user_id: str, response: Response):
                 "SELECT d.case_id, d.draft_rev, c.intake_status, d.payload, s.payload FROM case_drafts d "
                 "JOIN cases c ON c.case_id=d.case_id JOIN case_slots s ON s.case_id=c.case_id "
                 "WHERE c.user_ref=? ORDER BY c.seq", (user_id,)).fetchall()
-            drafts = [{"case_id": row[0], "draft_rev": row[1], "intake_status": row[2],
-                       "incident": json.loads(row[3])["incident"],
-                       "problem_display": json.loads(row[3]).get("problem_display"),
-                       "priority": inspection_priority(row[3]),
-                       "risk_facts": json.loads(row[3]).get("priority_facts"),
-                       "risk_fact_evidence": json.loads(row[3]).get("risk_fact_evidence", {}),
-                       "context_subject": json.loads(row[4]).get("context_subject"),
-                       "context_complete": json.loads(row[4]).get("context_complete", False),
-                       "help_status": json.loads(row[4]).get("help_status", "missing"),
-                       "consultation_active": json.loads(row[4]).get("consultation_active", False),
-                       "pending_people_confirmation": json.loads(row[4]).get("pending_people_confirmation")} for row in rows]
+            drafts = []
+            for case_id, draft_rev, intake_status, payload, slots_payload in rows:
+                draft, slots = json.loads(payload), json.loads(slots_payload)
+                case = Case(case_id=case_id, user_ref=user_id, incident=draft["incident"],
+                            problem_display=draft.get("problem_display"),
+                            help_status=slots.get("help_status", "missing"), help_evidence=slots.get("help_evidence"))
+                drafts.append({
+                    "case_id": case_id, "draft_rev": draft_rev, "intake_status": intake_status,
+                    "incident": case.display_incident().model_dump(mode="json"),
+                    "problem_display": case.problem_display,
+                    "priority": inspection_priority(draft.get("priority")),
+                    "risk_facts": draft.get("priority_facts"),
+                    "risk_fact_evidence": draft.get("risk_fact_evidence", {}),
+                    "context_subject": slots.get("context_subject"),
+                    "context_complete": slots.get("context_complete", False),
+                    "help_status": slots.get("help_status", "missing"),
+                    "consultation_active": slots.get("consultation_active", False),
+                    "pending_people_confirmation": slots.get("pending_people_confirmation"),
+                })
             contacts = store._exec(cursor,
                 "SELECT p.case_id,p.first_name,p.last_name,p.phone_number FROM case_personal_data p "
                 "JOIN cases c ON c.case_id=p.case_id WHERE c.user_ref=? ORDER BY c.seq", (user_id,)).fetchall()
@@ -496,12 +503,8 @@ def _run_turn(event) -> TurnOutput | None:
 def _send_line(event, output: TurnOutput) -> None:
     """Reply with the event's token; if LINE rejects it (expired after a delay or a
     restart), push to the user instead. Network errors raise so the event is retried."""
-    from .line_adapter import build_messages
-    token = os.environ["LINE_CHANNEL_ACCESS_TOKEN"]
-    messages = build_messages(output, style=os.getenv("LINE_MESSAGE_STYLE", "flex"))
     if event.reply_token:
-        response = httpx.post(f"{line_api()}/reply", headers={"Authorization": "Bearer " + token},
-                              json={"replyToken": event.reply_token, "messages": messages}, timeout=10)
+        response = _line_post("reply", {"replyToken": event.reply_token, "messages": _messages(output)})
         if response.status_code != 400 or not event.line_user_id:
             response.raise_for_status()
             return
@@ -509,7 +512,6 @@ def _send_line(event, output: TurnOutput) -> None:
 
 
 def process_inbox_event(event_id: str) -> None:
-    from .line_adapter import LineInput
     store = app.state.store
     with line_event_locks.hold(event_id):
         status = store.inbox_status(event_id)
@@ -543,9 +545,6 @@ def recover_inbox(stale_after_seconds: float = STALE_INBOX_SECONDS) -> None:
 @app.post("/line/webhook")
 async def line_webhook(request: Request, x_line_signature: str | None = Header(default=None)):
     """Verify, store each event durably, answer 200 at once; workers do the rest."""
-    from starlette.concurrency import run_in_threadpool
-
-    from .line_adapter import parse_webhook, verify_signature
     body = await request.body()
     secret, salt, token = (os.getenv(k) for k in ("LINE_CHANNEL_SECRET", "LINE_USER_HMAC_SECRET", "LINE_CHANNEL_ACCESS_TOKEN"))
     if not all((secret, salt, token)):
@@ -555,7 +554,7 @@ async def line_webhook(request: Request, x_line_signature: str | None = Header(d
     try:
         events = parse_webhook(json.loads(body), salt=salt)
     except (ValueError, KeyError, TypeError):
-        raise HTTPException(status_code=400, detail="Invalid webhook")
+        raise HTTPException(status_code=400, detail="Invalid webhook") from None
 
     def accept():
         store = app.state.store

@@ -1,11 +1,11 @@
-"""Project-defined incident response priority, Ruleset 1.2.0 (not flood severity)."""
+"""Project-defined incident response priority (not flood severity). Rule table and changelog: README.md."""
 from __future__ import annotations
 
 import re
 
 from .schemas import CasePriority, Extraction, RiskFacts, now_bkk, requested_help_from_text
 
-RULESET_VERSION = "1.2.7"  # 1.2.7: rule-based fallback for cannot_self_evacuate; a changed request no longer ends basic_needs_unmet; 1.2.6: one person recovering does not end life_threat while another is still in danger; 1.2.5: "ได้รับอาหารแล้ว", "ไม่เอาอาหารแล้ว", "เปลี่ยนจากขออาหาร" end basic_needs_unmet; 1.2.4: "เดินเองไม่ได้/ไม่ไหว" grounds cannot_self_evacuate (H2); 1.2.3: a current seizure report is life_threat in code (not "ชักจะ/ชักช้า/ชักชวน"); 1.2.2: H4 grounds "อันตรายถึงชีวิต"; 1.2.1: "ปลอดภัยดี" grounds in_safe_place; 1.2.0: C2, C3, H6-H8, widened H3/H5/M2; 1.1.2: clause-scoped hedges
+RULESET_VERSION = "1.2.8"  # any rule or grounding change needs owner approval and a version bump
 INSUFFICIENT_REASON = "ข้อมูลไม่เพียงพอสำหรับการประเมิน"
 
 # Evidence must report the fact itself; age, family roles and drug names alone
@@ -58,6 +58,8 @@ _FALSE_REPORTS = {
 # answer meaning true, answer meaning false). Other short answers stay unknown.
 _POLITE_END = r"(?:ครับ|ค่ะ|คะ|ค่า|จ้า)?"
 _ASKED = (
+    ("life_threat", r"ขอยืนยันเพื่อความปลอดภัย.*มีอาการแบบนั้นอยู่จริงไหม", r"ใช่|มี|จริง|ใช่แล้ว|ยังเป็นอยู่", r"ไม่ใช่|ไม่มี|ไม่|เปล่า|ไม่จริง"),
+    ("missing_in_danger", r"ขอยืนยันเพื่อความปลอดภัย.*ยังหาตัวไม่เจอใช่ไหม", r"ใช่|ยัง|ยังไม่เจอ|ใช่แล้ว", r"ไม่ใช่|เจอแล้ว|ไม่"),
     ("no_escape_route", r"หนีไปที่สูง", r"(?:หนี)?ไม่ได้(?:แล้ว)?|ไม่มี(?:ทาง)?", r"(?:ยัง)?(?:หนี)?ได้"),
     ("imminent_danger", r"อันตรายที่อาจถึงชีวิต", r"ใช่|มี", r"ไม่มี|ไม่|เปล่า"),
     ("unsafe_to_evacuate", r"ทางออก.{0,30}อันตราย", r"ใช่|มี", r"ไม่มี|ไม่|เปล่า"),
@@ -111,6 +113,64 @@ def _clause_asserts(name: str, clause: str) -> bool:
     return True
 
 
+# 1.2.8: a hedge, question or negation is judged on the user's clause around the words, not on
+# the model's quote alone ("ไม่แน่ใจว่ายายติดอยู่ไหม" quoted as "ติดอยู่"), and only over the words
+# it applies to. Thai often has no space between clauses; a chunk ending in an open word joins
+# the next one ("ไม่แน่ใจว่า ยายหมดสติ").
+_CLAUSE_CUT = re.compile(r"[\s,.;!\n]+|(?=แต่)|(?=ส่วน)")
+_OPEN_END = re.compile(r"(?:ว่า|อาจ(?:จะ)?|น่าจะ|ถ้า|หาก|สมมติ|เผื่อ|กลัว|ไม่แน่ใจ|ไม่รู้|ไม่ทราบ)$")
+_HEDGE = re.compile(_UNCERTAIN.pattern + r"|ถ้า|หาก|สมมติ|เผื่อ|กลัวว่า|เสี่ยง")
+_HYPOTHESIS = re.compile(r"ถ้า|หาก|สมมติ|เผื่อ")
+_YES_NO = re.compile(r"ไหม|มั้ย|หรือเปล่า|รึเปล่า|หรือไม่")
+_WH = re.compile(r"ยังไง|ทำไง|อย่างไร|อะไร|ที่ไหน|ใคร|เมื่อไหร่|กี่")
+
+
+def _clause_spans(text: str) -> list[tuple[int, int]]:
+    spans, start = [], 0
+    for m in _CLAUSE_CUT.finditer(text):
+        if m.start() > start:
+            spans.append([start, m.start()])
+        start = max(start, m.end())
+    if start < len(text):
+        spans.append([start, len(text)])
+    merged: list[list[int]] = []
+    for s, e in spans:
+        if merged and _OPEN_END.search(text[merged[-1][0]:merged[-1][1]]):
+            merged[-1][1] = e
+        else:
+            merged.append([s, e])
+    return [(s, e) for s, e in merged]
+
+
+def _context(quote: str, text: str) -> str:
+    """The user's clauses that hold the quote (the first time it appears)."""
+    at = text.find(quote)
+    spans = [(s, e) for s, e in _clause_spans(text) if s < at + len(quote) and e > at]
+    return text[spans[0][0]:spans[-1][1]] if at >= 0 and spans else quote
+
+
+def _anchor_state(name: str, text: str, start: int, end: int) -> str:
+    """"asserted", "negated", "hypothetical" or "hedged" (unsure or asked) for text[start:end]."""
+    spans = _clause_spans(text)
+    s = next((s for s, e in spans if s <= start < e), 0)
+    e = next((e for s, e in spans if s < end <= e), len(text))  # an anchor may span clauses (H4)
+    head, inside, tail = text[s:start], text[start:end], text[end:max(e, end)]
+    clause = text[s:max(e, end)]
+    if _LT_NEGATION.search(head):
+        return "negated"
+    if name == "life_threat" and re.search(_PROPERTY_DROWNING, clause) and not re.search(_PERSON_DROWNING, clause):
+        return "negated"
+    hedges = [m for m in _HEDGE.finditer(head + inside)
+              if not (name == "essential_medication_risk" and m[0] in ("ถ้า", "หาก"))]
+    if hedges and not _YES_NO.search((head + inside)[hedges[-1].end():]):  # "ไม่แน่ใจว่าน้ำจะขึ้นไหม ยาย…" is closed
+        return "hypothetical" if _HYPOTHESIS.fullmatch(hedges[-1][0]) else "hedged"
+    opened = _HEDGE.search(tail)  # "พ่อหมดสติ ไม่แน่ใจว่าจะรอดไหม": the question is about the later words
+    asked = tail[:opened.start()] if opened else tail
+    if _YES_NO.search(asked) or (re.search(r"[?？]", asked) and not _WH.search(asked)):
+        return "hedged"
+    return "asserted"
+
+
 def _life_threat_active(quote: str, *, symptom_only: str | None = None) -> bool:
     """True when some person still has a reported life-threatening symptom."""
     state: dict[tuple[str | None, str], bool] = {}
@@ -121,7 +181,7 @@ def _life_threat_active(quote: str, *, symptom_only: str | None = None) -> bool:
             if key[1] == symptom and (universal or who is None or key[0] is None or key[0] == who):
                 state[key] = False
 
-    for clause in filter(None, re.split(r"\s+|(?=แต่)|(?=ส่วน)", quote)):
+    for clause in (quote[s:e] for s, e in _clause_spans(quote)):
         found = re.search(_PERSON, clause)
         if found:
             person = found[0]
@@ -130,7 +190,7 @@ def _life_threat_active(quote: str, *, symptom_only: str | None = None) -> bool:
                 before = clause[:m.start()]
                 if _LT_NEGATION.search(before):
                     cancel(person, symptom, bool(_LT_UNIVERSAL.search(before)))
-                elif _clause_asserts("life_threat", clause):
+                elif _anchor_state("life_threat", clause, m.start(), m.end()) == "asserted":
                     state[(person, symptom)] = True
         for symptom, pattern in _LT_RECOVERY.items():
             for m in re.finditer(pattern, clause):
@@ -212,6 +272,45 @@ def mentions_risk(text: str) -> bool:
     return bool(_RISK_MENTION.search(text))
 
 
+# Not a rule and never sets a fact: whether to show emergency numbers before the user picks a
+# house or a case. The words of rules C1 (life_threat), C3 (missing_in_danger) and C2 (no escape
+# route together with an imminent danger), judged per clause like _life_threat_active.
+def _danger_in(clause: str, name: str) -> str | None:
+    """"reported", "suspected" (hedged or asked) or None (absent, ruled out or hypothetical)."""
+    found = None
+    for m in re.finditer(_ANCHORS[name], clause):
+        state = _anchor_state(name, clause, m.start(), m.end())
+        if state == "asserted":
+            return "reported"
+        if state == "hedged":
+            found = "suspected"
+    return found
+
+
+def danger_signal(text: str) -> str | None:
+    """A possible danger to life in the message: "reported", "suspected" or None."""
+    clauses = [text[s:e] for s, e in _clause_spans(text)]
+    life = [_danger_in(c, "life_threat") for c in clauses]
+    if "reported" in life and not _life_threat_active(text):  # "ยายหมดสติ แต่ฟื้นแล้ว"
+        life = ["suspected"]
+    signals = [*life, *(_danger_in(c, "missing_in_danger") for c in clauses)]
+    escape = [s for c in clauses if (s := _danger_in(c, "no_escape_route"))]
+    imminent = [s for c in clauses if (s := _danger_in(c, "imminent_danger"))]
+    if escape and imminent:  # C2 needs both; the weaker of the two counts
+        signals.append("reported" if "reported" in escape and "reported" in imminent else "suspected")
+    return "reported" if "reported" in signals else "suspected" if "suspected" in signals else None
+
+
+def danger_clause(text: str) -> tuple[str, str] | None:
+    """The first clause that reports or suspects a danger to life, with its fact (life_threat or
+    missing_in_danger). Never sets the fact: the agent asks the user to confirm it."""
+    for s, e in _clause_spans(text):
+        for name in ("life_threat", "missing_in_danger"):
+            if _danger_in(text[s:e], name):
+                return name, text[s:e]
+    return None
+
+
 def _asked_answer(text: str, question: str | None) -> tuple[str, bool] | None:
     if not question:
         return None
@@ -260,19 +359,24 @@ def grounded_risk_update(ex: Extraction, text: str, question: str | None = None)
                 value, quote = "none", denial[0]
         if value is None or value == "unknown" or not quote or quote not in text:
             continue
+        # 1.2.8: judged on the user's clause around the quote; the quote stays the evidence.
+        context = _context(quote, text)
         if name == "life_threat" and value is True and quote in text and re.search(_ANCHORS[name], quote):
             # Negation, recovery and hedges are judged per person, symptom and time.
-            if _life_threat_active(quote):
+            if _life_threat_active(context):
                 kept[name], evidence[name] = value, quote
             continue
-        anchored_true = (name in RiskFacts.model_fields and value is True
-                         and any(_clause_asserts(name, c) for c in _anchor_clauses(name, quote)))
+        states = ([_anchor_state(name, context, m.start(), m.end()) for m in re.finditer(_ANCHORS[name], context)]
+                  if name in RiskFacts.model_fields and value is True else [])
+        if states and "asserted" not in states:
+            continue  # every mention is ruled out, asked, hedged or hypothetical: stays unknown
+        anchored_true = "asserted" in states
         if not anchored_true:
-            if _UNCERTAIN.search(quote) or _QUESTION.search(quote):
+            if _UNCERTAIN.search(context) or _QUESTION.search(context):
                 continue
-            if name == "life_threat" and re.search(_PROPERTY_DROWNING, quote) and not re.search(_PERSON_DROWNING, quote):
+            if name == "life_threat" and re.search(_PROPERTY_DROWNING, context) and not re.search(_PERSON_DROWNING, context):
                 continue
-            if name != "essential_medication_risk" and re.search(r"ถ้า|หาก", quote):
+            if name != "essential_medication_risk" and re.search(r"ถ้า|หาก", context):
                 continue
         if name == "needs_answer":
             short_none = (value == "none" and re.fullmatch(r"(?:ไม่มี|ไม่ต้องการ|ไม่)(?:ครับ|ค่ะ|คะ)?", quote)
@@ -337,12 +441,6 @@ def merge_facts_with_holds(current: RiskFacts, current_evidence: dict[str, str],
     return RiskFacts(**values), merged, held
 
 
-def merge_facts(current: RiskFacts, current_evidence: dict[str, str], ex: Extraction,
-                text: str, question: str | None = None) -> tuple[RiskFacts, dict[str, str]]:
-    facts, evidence, _held = merge_facts_with_holds(current, current_evidence, ex, text, question)
-    return facts, evidence
-
-
 _REASONS = {
     "C2": "ไม่มีทางหนีและมีอันตรายต่อชีวิตใกล้เกิดขึ้น",
     "C3": "มีผู้สูญหายจากเหตุคุกคามชีวิตโดยตรง",
@@ -361,7 +459,7 @@ _LEVELS = {"C": "critical", "H": "high", "M": "medium", "L": "low", "P": "medium
 
 
 def rule_for(f: dict, no_need: bool = False) -> str:
-    """Ruleset 1.2.0 core over evidenced tri-state facts (None = unknown).
+    """Rule table over evidenced tri-state facts (None = unknown).
     First matching rule wins; only H2 and H8 accept unknown safe-place status."""
     t = lambda k: f.get(k) is True  # noqa: E731
     if t("life_threat"): return "C1"  # noqa: E701

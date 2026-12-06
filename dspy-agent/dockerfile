@@ -5,10 +5,8 @@ ENV PYTHONUNBUFFERED=1
 
 WORKDIR /app
 
-# requirements.lock pins every package with hashes (made from requirements.txt by
-# `uv pip compile requirements.txt --universal --generate-hashes -o requirements.lock`).
-COPY requirements.lock .
-RUN pip install --no-cache-dir --require-hashes -r requirements.lock
+COPY requirements.txt .
+RUN pip install --no-cache-dir -r requirements.txt
 
 COPY app ./app
 # Root owns the code; the app user can read it but not change it.

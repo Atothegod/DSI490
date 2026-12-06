@@ -18,6 +18,7 @@ from datetime import datetime
 from uuid import uuid4
 
 from .case import Case
+from .priority import INSUFFICIENT_REASON
 from .schemas import SCHEMA_VERSION, CaseStatus, Location, PersonalData, SlotState, now_bkk
 
 log = logging.getLogger(__name__)
@@ -66,13 +67,11 @@ _LATEST = """SELECT v.case_id, v.version, v.schema_version, c.case_status, v.con
 _LATEST_V2 = _LATEST.replace(
     "v.latitude, v.longitude, v.priority_level, v.priority_reason", "v.latitude, v.longitude")
 # v3 (schema 3.0) เพิ่ม priority รายเคส ให้ Pipeline อ่านเมื่อพร้อมเท่านั้น v2 ไม่เปลี่ยนคอลัมน์
-_LATEST_V3 = """SELECT v.case_id, v.version, v.schema_version, c.case_status, v.confirmed_at, v.incident,
-    v.latitude, v.longitude, v.priority_level, v.priority_reason, v.priority_evaluated_at, v.priority_rules_version
-    FROM case_versions v JOIN cases c ON c.case_id = v.case_id
-    WHERE v.version = (SELECT MAX(v2.version) FROM case_versions v2 WHERE v2.case_id = v.case_id)"""
-# คอลัมน์ที่เพิ่มหลังสร้างตารางแล้ว ฐานข้อมูลเดิมต้องเติมให้ครบ (CREATE TABLE IF NOT EXISTS ไม่เพิ่มคอลัมน์ให้)
+_LATEST_V3 = _LATEST.replace("v.priority_level, v.priority_reason",
+                         "v.priority_level, v.priority_reason, v.priority_evaluated_at, v.priority_rules_version")
 # v4 is the current public contract: no audit metadata or raw risk facts.
 _LATEST_V4 = _LATEST.replace("v.priority_level, v.priority_reason", "COALESCE(v.priority_level, 'medium') AS incident_priority_level, v.priority_reason AS incident_priority_reason")
+# คอลัมน์ที่เพิ่มหลังสร้างตารางแล้ว ฐานข้อมูลเดิมต้องเติมให้ครบ (CREATE TABLE IF NOT EXISTS ไม่เพิ่มคอลัมน์ให้)
 _ADDED_COLUMNS = (
     ("case_versions", "priority_evaluated_at", "TEXT"),
     ("case_versions", "priority_rules_version", "TEXT"),
@@ -105,8 +104,6 @@ _PENDING_TURNS = """CREATE TABLE IF NOT EXISTS pending_turns (
     message_id TEXT PRIMARY KEY, user_ref TEXT NOT NULL, seq INTEGER NOT NULL, status TEXT NOT NULL,
     attempts INTEGER NOT NULL, next_at TEXT NOT NULL, created_at TEXT NOT NULL, updated_at TEXT NOT NULL,
     last_error TEXT)"""
-
-
 # A push that LINE did not accept. The row is deleted once sent; failed rows stay for review.
 _PUSH_OUTBOX = """CREATE TABLE IF NOT EXISTS push_outbox (
     push_id TEXT PRIMARY KEY, user_ref TEXT NOT NULL, seq INTEGER NOT NULL, payload TEXT NOT NULL,
@@ -236,7 +233,6 @@ class _Inbox:
                    "ORDER BY received_at, event_id", (stale_before,)).fetchall()]
 
 
-
 class Store(_Inbox, _Pending, _Outbox):
     def __init__(self, url: str = "sqlite:///:memory:", *, pool_size: int | None = None,
                  pool_timeout: float | None = None, statement_timeout_ms: int | None = None,
@@ -330,9 +326,8 @@ class Store(_Inbox, _Pending, _Outbox):
         if self.postgres:
             # One pooled connection per transaction: commit on success, roll back on
             # error, and always return it to the pool (a broken one is discarded).
-            with self.pool.connection(timeout=timeout) as conn:
-                with conn.cursor() as c:
-                    yield c
+            with self.pool.connection(timeout=timeout) as conn, conn.cursor() as c:
+                yield c
             return
         with self.lock:
             c = self.db.cursor()
@@ -422,7 +417,7 @@ class Store(_Inbox, _Pending, _Outbox):
 
     def _write_case(self, c, case: Case, seq: int | None = None) -> None:
         iso = lambda t: t.isoformat() if t else None  # noqa: E731
-        level, reasons = priority_columns(case.priority)
+        level, reasons = case.priority.level.value, case.priority.reason
         if seq is not None:
             self._exec(c, "INSERT INTO cases VALUES (?,?,?,?,?,?,?,?,?,?,?)",
                        (case.case_id, seq, case.user_ref, case.case_status.value, case.intake_status.value,
@@ -436,11 +431,15 @@ class Store(_Inbox, _Pending, _Outbox):
         personal = (p.first_name, p.last_name, p.phone_number, loc and loc.latitude, loc and loc.longitude,
                     pend and pend.latitude, pend and pend.longitude)
         draft = case.model_dump(mode="json", include={
-            "incident", "problem_display", "editing", "draft_round", "reminder_sent",
+            "problem_display", "editing", "draft_round", "reminder_sent",
             "last_user_at", "address_masked", "priority", "priority_facts", "risk_fact_evidence", "emergency_notified", "hotlines_given", "pending_downgrade"})
+        # Draft and confirmed views use the same current account. Original turns are in case_raw_messages.
+        draft["incident"] = case.display_incident().model_dump(mode="json")
         slots = case.model_dump(mode="json", include={
             "slots", "missing_notice_sent", "expect_relocation", "reuse_contact_asked", "reuse_contact_source", "reuse_contact_source_rev", "last_intents", "conversation_summary", "conversation_context", "context_complete", "context_question", "context_paused", "pending_contact_name", "pending_people_confirmation", "pending_people_label", "people_repeat", "last_people_added", "context_subject", "consultation_active", "help_status", "help_evidence", "help_ask_count", "help_asked_rev", "help_ignored", "help_paused_rev"})
         upsert = "INSERT INTO {t} VALUES ({q}) ON CONFLICT(case_id) DO UPDATE SET {s}"
+        if case.risk_confirmation is not None:
+            slots["risk_confirmation"] = case.risk_confirmation.model_dump(mode="json")
         self._exec(c, upsert.format(t="case_personal_data", q="?,?,?,?,?,?,?,?", s=", ".join(
             f"{k}=excluded.{k}" for k in ("first_name", "last_name", "phone_number", "latitude", "longitude",
                                           "pending_latitude", "pending_longitude"))), (case.case_id, *personal))
@@ -474,39 +473,49 @@ class Store(_Inbox, _Pending, _Outbox):
 
     def add_version(self, case: Case, snapshot: dict) -> None:
         loc, p = case.personal.location, case.personal
-        level, reasons = priority_columns(case.priority)
-        evaluated = case.priority.evaluated_at.isoformat() if case.priority else None
-        rules = case.priority.ruleset_version if case.priority else None
+        pr = case.priority
         with self.transaction() as c:
             self._exec(c, "INSERT INTO case_versions (case_id, version, schema_version, confirmed_at, incident, latitude, "
                           "longitude, priority_level, priority_reason, priority_evaluated_at, priority_rules_version) "
                           "VALUES (?,?,?,?,?,?,?,?,?,?,?)",
                        (case.case_id, case.current_version, SCHEMA_VERSION, case.confirmed_at.isoformat(),
                         json.dumps(snapshot["incident"], ensure_ascii=False), loc.latitude, loc.longitude,
-                        level, reasons, evaluated, rules))
+                        pr.level.value, pr.reason, pr.evaluated_at.isoformat(), pr.ruleset_version))
             self._exec(c, "INSERT INTO case_version_contacts VALUES (?,?,?,?,?)",
                        (case.case_id, case.current_version, p.first_name, p.last_name, p.phone_number))
             self._write_case(c, case)
 
     def latest_version(self, case_id: str) -> dict | None:
-        rows = [r for r in self.pipeline_rows() if r["case_id"] == case_id]
+        rows = self.pipeline_rows(case_id)
         return rows[0] if rows else None
 
-    def pipeline_rows(self) -> list[dict]:
-        """Confirmed Pipeline v4: incident_priority contains only level and reason."""
+    def pipeline_rows(self, case_id: str | None = None) -> list[dict]:
+        """Confirmed Pipeline v4: incident_priority contains only level and reason.
+        With case_id, only that case is read (the same view, filtered in the database)."""
         with self.transaction() as c:
-            rows = self._exec(c, "SELECT * FROM pipeline_confirmed_cases_v4").fetchall()
+            if case_id is None:
+                rows = self._exec(c, "SELECT * FROM pipeline_confirmed_cases_v4").fetchall()
+            else:
+                rows = self._exec(c, "SELECT * FROM pipeline_confirmed_cases_v4 WHERE case_id=?", (case_id,)).fetchall()
         return [{
             "case_id": r[0], "version": r[1], "schema_version": r[2], "case_status": r[3], "confirmed_at": r[4],
             "incident": json.loads(r[5]), "location": {"latitude": r[6], "longitude": r[7]},
             "incident_priority": {"level": r[8], "reason": priority_reason(r[9])},
         } for r in rows]
 
+    def _write_event(self, c, case_id: str | None, event: str, payload: dict | None) -> None:
+        self._exec(c, "INSERT INTO case_events VALUES (?,?,?,?,?)",
+                   ("evt_" + uuid4().hex[:16], case_id, event, json.dumps(payload or {}, ensure_ascii=False),
+                    now_bkk().isoformat()))
+
     def add_event(self, case_id: str | None, event: str, payload: dict | None = None) -> None:
         with self.transaction() as c:
-            self._exec(c, "INSERT INTO case_events VALUES (?,?,?,?,?)",
-                       ("evt_" + uuid4().hex[:16], case_id, event, json.dumps(payload or {}, ensure_ascii=False),
-                        now_bkk().isoformat()))
+            self._write_event(c, case_id, event, payload)
+
+    def save_risk_confirmation(self, case: Case, resolution: dict) -> None:
+        with self.transaction() as c:
+            self._write_case(c, case)
+            self._write_event(c, case.case_id, "risk_confirmation_resolved", resolution)
 
     def events(self, case_id: str | None = None, event: str | None = None) -> list[dict]:
         sql, args = "SELECT case_id, event, payload, created_at FROM case_events WHERE 1=1", []
@@ -534,7 +543,6 @@ class Store(_Inbox, _Pending, _Outbox):
 
     def raw_location(self, message_id: str, user_ref: str, case_id: str):
         """The pin of one location message, only for its own user and case."""
-        from .schemas import Location
         with self.transaction() as c:
             row = self._exec(c, "SELECT content FROM case_raw_messages WHERE message_id=? AND user_ref=? "
                                 "AND case_id=? AND kind='location' AND direction='in'",
@@ -568,14 +576,9 @@ def parse_time(value: str | datetime) -> datetime:
 def priority_reason(value) -> str:
     """Read historical JSON reasons and current plain text without rewriting rows."""
     if not value:
-        return "ข้อมูลไม่เพียงพอสำหรับการประเมิน"
+        return INSUFFICIENT_REASON
     try:
         parsed = json.loads(value)
     except (ValueError, TypeError):
         return value
     return "; ".join(parsed) if isinstance(parsed, list) else parsed
-
-
-def priority_columns(priority) -> tuple[str, str]:
-    return priority.level.value, priority.reason
-

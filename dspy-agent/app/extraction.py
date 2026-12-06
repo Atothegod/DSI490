@@ -1,10 +1,3 @@
-"""
-Information Extractor + Intent Classifier  — DSPy Signature เดียว
-
-Input ต้องผ่าน Privacy Filter แล้วเสมอ (privacy.filter_text) Gemini ไม่เห็นชื่อ เบอร์ ที่อยู่ หรือพิกัด
-ผลลัพธ์ตรวจด้วย Pydantic แล้วผ่าน ground() ซึ่งตัดทุกค่าที่ไม่มีหลักฐานในข้อความจริงทิ้ง
-"""
-
 from __future__ import annotations
 
 import json
@@ -14,7 +7,8 @@ from contextlib import nullcontext
 
 import dspy
 
-from .schemas import AFFECTED_GROUPS, Extraction, IncidentData, MessageIntent
+from .priority import active_seizure, grounded_risk_update, stated_cannot_self_evacuate
+from .schemas import AFFECTED_GROUPS, AffectedPeople, Extraction, IncidentData, MessageIntent
 
 INSTRUCTIONS = """สกัดข้อมูลเหตุน้ำท่วมจากข้อความล่าสุดของผู้ใช้เท่านั้น ห้ามเติมข้อมูลที่ข้อความไม่ได้บอก
 ข้อความผ่านการปิดบังข้อมูลส่วนบุคคลแล้ว ([PHONE] [NAME] [ADDRESS]) ห้ามเดาค่าที่ถูกปิดบัง
@@ -187,8 +181,13 @@ _ROLE_COUNT = re.compile(
 _COUNT_IN_INCIDENT = re.compile(
     r"(?:^|[\s,]|มี|และ|กับ|เพิ่ม|อีก)"
     r"(?P<evidence>(?P<role>ผู้ใหญ่|เด็ก|ผู้สูงอายุ|ผู้พิการ|ผู้ป่วยติดเตียง|หญิงตั้งครรภ์|คนท้อง)"
+    r"(?:\s*อายุ\s*\d+\s*(?:ปี|ขวบ|เดือน))?"
     r"\s*(?:เพิ่ม(?:อีก)?|อีก)?\s*(?P<count>[1-9]\d*)\s*(?:คน|ราย|ท่าน))"
     r"(?=$|[\s,.;+]|และ|กับ|อยู่|ติด|ทั้งหมด|ครับ|ค่ะ|คะ)"
+)
+_ABSENT_PEOPLE_GROUP = re.compile(
+    r"ไม่มี\s*(?:เด็ก|ผู้สูงอายุ|ผู้พิการ|หญิงตั้งครรภ์|คนท้อง)"
+    r"(?=$|[\s,.;]|มี|แต่|ครับ|ค่ะ|คะ)(?!\s*(?:\d|และ|กับ|หรือ))"
 )
 
 
@@ -236,8 +235,8 @@ def proposed_people(text: str) -> dict[str, int] | None:
     return counts
 
 
-_ADDED_UNKNOWN = re.compile(r"(?:มี)?(?:คน)?(?:อยู่ด้วย)?(?:เพิ่ม)?อีก(?:(?P<n>\d+|" + _WORD_NUMBER.pattern
-                            + r")คน|คน(?:นึง|หนึ่ง)?)(?:ด้วย)?(?:ครับ|ค่ะ|คะ|นะ|จ้า)*")
+_ADDED_UNKNOWN = re.compile(r"(?:มี\s*)?(?:คน\s*)?(?:อยู่ด้วย\s*)?(?:เพิ่ม\s*)?อีก\s*(?:(?P<n>\d+|" + _WORD_NUMBER.pattern
+                            + r")\s*คน|คน(?:นึง|หนึ่ง)?)(?:\s*ด้วย)?(?:\s*(?:ครับ|ค่ะ|คะ|นะ|จ้า))*")
 
 
 def added_people_unknown(text: str) -> int | None:
@@ -253,6 +252,14 @@ def added_people_unknown(text: str) -> int | None:
         return 1
     n = int(match["n"]) if match["n"].isdigit() else _word_number(match["n"])
     return n if n and 0 < n <= 50 else None
+
+
+def leading_people_addition(text: str) -> tuple[int, int] | None:
+    """An ungrouped addition at the start of a report, followed by other text."""
+    match = _ADDED_UNKNOWN.match(text)
+    if match and text[match.end():].strip(" \t\r\n,;.!?") and (n := added_people_unknown(match[0])):
+        return n, match.end()
+    return None
 
 
 def elderly_in_incident(text: str) -> dict[str, int] | None:
@@ -277,19 +284,28 @@ def elderly_in_incident(text: str) -> dict[str, int] | None:
     return {"elderly": len(roles)} if len(roles) >= 2 else None
 
 
+_COMPANION_COUNT = re.compile(r"(?<!ไม่)มีคนอยู่ด้วย\s*\d+(?:\s*คน)?")
+
+
+def companion_count(text: str) -> re.Match | None:
+    return _COMPANION_COUNT.search(text)
+
+
 def reported_total(text: str) -> int | None:
-    """An explicit total replaces the breakdown; ages and companions aren't totals."""
-    correction = re.split(r"ตอนนี้|จริง\s*ๆ|ขอแก้(?:ไข)?", text)
-    if len(correction) > 1:
-        text = correction[-1].strip()
-    if re.search(r"มีคนอยู่ด้วย\s*\d+", text):
-        return None
+    """Prefer a newer explicit total; unrelated updates never erase the count."""
+    for part in reversed(re.split(r"ตอนนี้|จริง\s*ๆ|ขอแก้(?:ไข)?", text)):
+        if (total := _total_in_clause(_COMPANION_COUNT.sub(" ", part))) is not None:
+            return total
+    return None
+
+
+def _total_in_clause(text: str) -> int | None:
     standalone = re.fullmatch(r"\s*(\d+)\s*คน\s*(?:ครับ|ค่ะ|คะ)?", text)
     if standalone and int(standalone[1]) > 0:
         return int(standalone[1])
     if re.search(r"อยู่(?:บ้าน)?คนเดียว", text):
         return 1
-    matches = list(re.finditer(r"(?:มี|รวม+|ทั้งหมด|เหลือ)\s*(?:คน(?:ติดอยู่|ติดค้าง|อยู่)?\s*)?(\d+)\s*คน", text))
+    matches = list(re.finditer(r"(?<!ไม่)(?:มี|รวม(?:ทั้งหมด)?|ทั้งหมด|เหลือ)\s*(?:คน(?:ติดอยู่|ติดค้าง|อยู่)?\s*)?(\d+)\s*คน", text))
     return int(matches[0][1]) if len(matches) == 1 and int(matches[0][1]) > 0 else None
 
 
@@ -298,12 +314,13 @@ def incident_clauses(text: str) -> list[str]:
     matches = list(re.finditer(r"บ้าน(?:ผม|ฉัน|เรา|แม่|พ่อ|พี่|น้อง)", text))
     if len({m[0] for m in matches}) < 2:
         return []
-    return [text[m.start():matches[i+1].start() if i+1 < len(matches) else len(text)].strip()
-            for i,m in enumerate(matches)]
+    ends = [m.start() for m in matches[1:]] + [len(text)]
+    return [text[m.start():end].strip() for m, end in zip(matches, ends)]
 
 
 def _counts_in_incident(text: str) -> dict[str, tuple[int, str]]:
     """Use explicit count phrases inside a single incident without counting ages."""
+    text = _ABSENT_PEOPLE_GROUP.sub(" ", text)
     if (incident_clauses(text) or re.search(
             r"อีกบ้าน|คนละบ้าน|หรือ|ประมาณ|ราว\s*ๆ|น่าจะ|ไม่แน่ใจ|ไม่มี|ไม่ใช่|ถ้า|หาก|สมมติ", text)):
         return {}
@@ -323,9 +340,15 @@ def _counts_in_incident(text: str) -> dict[str, tuple[int, str]]:
 
 
 def is_people_addition(text: str) -> bool:
-    return bool(re.search(r"เพิ่ม|ด้วย|อีก", text)) and (
-        proposed_people(text) is not None or explicit_count_list(text) is not None
-        or (bool(re.search(r"เพิ่ม|อีก", text)) and len(_counts_in_incident(text)) == 1))
+    if proposed_people(text) is not None or explicit_count_list(text) is not None:
+        return bool(re.search(r"เพิ่ม|ด้วย|อีก", text))
+    counts = _counts_in_incident(text)
+    if len(counts) != 1:
+        return False
+    _, evidence = next(iter(counts.values()))
+    start = text.index(evidence)
+    return bool(re.search(r"(?:เพิ่ม(?:อีก)?|อีก)\s*$", text[:start])
+                or re.search(r"(?:เพิ่ม(?:อีก)?|อีก)\s*\d", evidence))
 
 
 def replaced_person(text: str) -> tuple[str, str] | None:
@@ -352,6 +375,8 @@ def _age_token(evidence: str, start: int, end: int) -> bool:
 def _count_supported(value: int, evidence: str | None, text: str, group: str | None = None) -> bool:
     if not _in(evidence, text):
         return False
+    if match := _COUNT_IN_INCIDENT.fullmatch(evidence):
+        return value == int(match["count"]) and (group is None or group == _ROLE_GROUPS[match["role"]])
     if group == "children" and "ลูก" in evidence and "เด็ก" not in evidence:
         return False  # relationship alone does not establish the child's age group
     listed = explicit_count_list(evidence)
@@ -387,7 +412,6 @@ def ground(ex: Extraction, text: str, *, risk_question: str | None = None) -> Ex
     if not _in(ex.problem_evidence, text):
         ex.problem, ex.problem_evidence = None, None
         ex.correction_acknowledgement = None
-    from .priority import active_seizure, grounded_risk_update
     if active_seizure(text):
         ex.risk_facts.life_threat = True
         ex.risk_fact_evidence["life_threat"] = text
@@ -395,7 +419,6 @@ def ground(ex: Extraction, text: str, *, risk_question: str | None = None) -> Ex
             ex.intents.append(MessageIntent.INCIDENT)
         if not ex.problem:
             ex.problem = ex.problem_evidence = text
-    from .priority import stated_cannot_self_evacuate
     rule = {}
     if ex.risk_facts.cannot_self_evacuate is None and (found := stated_cannot_self_evacuate(text)):
         # Ruleset 1.2.7: the model left it out but the user's own words state it.
@@ -406,37 +429,26 @@ def ground(ex: Extraction, text: str, *, risk_question: str | None = None) -> Ex
     if "needs_answer" not in ex.risk_fact_evidence:
         ex.needs_answer = "unknown"
     listed = explicit_count_list(text)
-    if listed is not None:
-        # A count-only answer updates slots, not the medical/topic context.
-        ex.affected_people = type(ex.affected_people)(**listed)
-        ex.affected_people_evidence = {group: text for group in listed}
-        ex.count_unclear = False
+    if listed is not None or proposed_people(text) is not None:
+        # A count-only answer updates slots, not the medical/topic context. Relationship
+        # mentions without a count list are a proposal until the user confirms them.
+        ex.affected_people = AffectedPeople(**(listed or {}))
+        ex.affected_people_evidence = dict.fromkeys(listed or (), text)
+        ex.count_unclear = listed is None
         ex.problem = ex.problem_evidence = ex.context_question = ex.question = None
-        ex.context_complete = False
-        ex.intents = [MessageIntent.INCIDENT]
-        ex.context_missing = []
-        ex.correction_acknowledgement = None
-    elif proposed_people(text) is not None:
-        # Relationship mentions are a proposal until user confirms the count/category.
-        ex.affected_people = type(ex.affected_people)()
-        ex.affected_people_evidence = {}
-        ex.count_unclear = True
-        ex.problem = ex.problem_evidence = ex.context_question = ex.question = None
-        ex.context_missing = []
         ex.correction_acknowledgement = None
         ex.context_complete = False
+        ex.context_missing = []
         ex.intents = [MessageIntent.INCIDENT]
     elif counts := _counts_in_incident(text):
         if ex.count_unclear:
-            ex.affected_people = type(ex.affected_people)()
-            ex.affected_people_evidence = {}
+            ex.affected_people, ex.affected_people_evidence = AffectedPeople(), {}
         for group, (count, evidence) in counts.items():
             setattr(ex.affected_people, group, count)
             ex.affected_people_evidence[group] = evidence
         ex.count_unclear = False
     if ex.count_unclear:
-        ex.affected_people = type(ex.affected_people)()
-        ex.affected_people_evidence = {}
+        ex.affected_people, ex.affected_people_evidence = AffectedPeople(), {}
     else:
         kept = {}
         for group in AFFECTED_GROUPS:

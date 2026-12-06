@@ -14,10 +14,16 @@ from typing import Literal
 
 from pydantic import BaseModel, ConfigDict, Field, PrivateAttr, StrictBool, StrictInt, field_validator, model_validator
 
-SCHEMA_VERSION = "4.0"  # incident_priority: level + reason; Ruleset 1.2.0
+SCHEMA_VERSION = "4.0"  # incident_priority: level + reason
 BANGKOK_TZ = timezone(timedelta(hours=7), name="Asia/Bangkok")
 _HELP_REQUEST = re.compile(r"ต้องการ(?!อะไร|ไหม)|อยาก(?:ให้ช่วย|ได้|ปรึกษา|อพยพ|กลับ)|ขอ(?:ความช่วยเหลือ|เรือ|อาหาร|น้ำ|ยา|คน|รถ|อพยพ|ปรึกษา)|ช่วย(?:พา|อพยพ|ส่ง|หา|ดู|แนะนำ|เรื่อง)|ปรึกษา")
 _HELP_NEGATION = re.compile(r"(?:ไม่\s*|ไม่อยาก\s*|ไม่ต้องการ\s*|ไม่ได้)$")
+
+
+def _first_request(text: str) -> re.Match | None:
+    """The first help request that is not negated just before it ("ไม่ต้องการ...")."""
+    return next((m for m in _HELP_REQUEST.finditer(text)
+                 if not _HELP_NEGATION.search(text[max(0, m.start() - 10):m.start()])), None)
 
 
 def requested_help_from_text(text: str, *, answering: bool = False) -> str:
@@ -27,9 +33,8 @@ def requested_help_from_text(text: str, *, answering: bool = False) -> str:
         return "unsure"
     if re.fullmatch(r"(?:ยัง)?(?:ไม่มี(?:อะไร)?|ไม่ต้อง(?:การ(?:อะไร|ความช่วยเหลือ|เพิ่ม(?:เติม)?)?)?|ไม่)(?:ครับ|ค่ะ|คะ)?", text):
         return "none" if answering or "ต้องการ" in text else "missing"
-    for match in _HELP_REQUEST.finditer(text):
-        if not _HELP_NEGATION.search(text[max(0, match.start()-10):match.start()]):
-            return "known"
+    if _first_request(text):
+        return "known"
     if re.search(r"ไม่ต้องการ(?:ความช่วยเหลือ|อะไร)|ไม่ต้อง(?:ให้)?ช่วย|ไม่มีความต้องการ", text):
         return "none"
     if answering and "ไม่" not in text and re.search(r"เรือ|น้ำดื่ม|อาหาร|ยา|อพยพ|รถ|หมอ|แพทย์|ติดต่อ|ส่งต่อ", text):
@@ -38,10 +43,8 @@ def requested_help_from_text(text: str, *, answering: bool = False) -> str:
 
 
 def requested_help_phrase(text: str) -> str:
-    for match in _HELP_REQUEST.finditer(text):
-        if not _HELP_NEGATION.search(text[max(0, match.start()-10):match.start()]):
-            return text[match.start():].strip()
-    return text.strip()
+    match = _first_request(text)
+    return text[match.start():].strip() if match else text.strip()
 
 
 def now_bkk() -> datetime:
@@ -155,7 +158,6 @@ SLOT_LABELS_TH = {
     SlotName.AFFECTED_PEOPLE: "จำนวนผู้ประสบภัย", SlotName.LOCATION: "หมุดจุดเกิดเหตุ",
     SlotName.FIRST_NAME: "ชื่อ", SlotName.LAST_NAME: "นามสกุล", SlotName.PHONE_NUMBER: "เบอร์โทรศัพท์",
 }
-MAX_SLOT_ASKS = 2  # legacy: no longer a limit (owner decision 2026-12-05); kept for old imports
 # A missing item asked twice in a row while the user added nothing new is paused until
 # new information arrives, so the bot never repeats a question on its own without end.
 IGNORED_ASKS_BEFORE_PAUSE = 2
@@ -226,11 +228,6 @@ class CaseIntent(str, Enum):
 
 
 # ---------------------------------------------------------------------------
-# Information Extractor output
-# ---------------------------------------------------------------------------
-
-
-# ---------------------------------------------------------------------------
 # Priority รายเคส (Design Decisions)
 # ---------------------------------------------------------------------------
 
@@ -284,6 +281,11 @@ class CasePriority(StrictModel):
         return {"level": self.level.value, "reason": self.reason}
 
 
+# ---------------------------------------------------------------------------
+# Information Extractor output
+# ---------------------------------------------------------------------------
+
+
 class Extraction(StrictModel):
     """ผลจาก Gemini ก่อนตรวจหลักฐาน ทุกค่าที่ไม่มี evidence ในข้อความจะถูกตัดทิ้ง"""
 
@@ -331,11 +333,6 @@ class Extraction(StrictModel):
                     value["affected_people_evidence"] = {k: v for k, v in evidence.items() if k not in zeros}
         return value
 
-
-# ---------------------------------------------------------------------------
-# Turn output
-# ---------------------------------------------------------------------------
-
     # Facts set by a code rule (Ruleset 1.2.7) when the model left them out: fact -> the
     # user's words that fired the rule. Private, so it is not part of the model's schema.
     _rule_facts: dict[str, str] = PrivateAttr(default_factory=dict)
@@ -345,13 +342,18 @@ class Extraction(StrictModel):
         return self._rule_facts
 
 
+# ---------------------------------------------------------------------------
+# Turn output
+# ---------------------------------------------------------------------------
+
+
 class QuickReply(StrictModel):
     type: Literal["postback", "location"] = "postback"
     label: str = Field(max_length=20)
     data: str | None = None
 
     @model_validator(mode="after")
-    def _postback_has_data(self) -> "QuickReply":
+    def _postback_has_data(self) -> QuickReply:
         if self.type == "postback" and not self.data:
             raise ValueError("ปุ่ม postback ต้องมี data")
         return self

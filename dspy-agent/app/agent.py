@@ -1,15 +1,3 @@
-"""
-Agent 1 — Case Manager + Decision & Safety Logic
-
-ลำดับต่อข้อความ
-    Consent → Raw Message → Privacy Filter → Extraction (Gemini) → ground() → Merge Draft
-    → Context completeness → Decision: ช่องทางฉุกเฉิน / คำแนะนำ KB / ให้กำลังใจ / ถาม Slot / สรุปให้ยืนยัน
-
-โค้ดเป็นผู้ตัดสินทุกอย่างที่มีผลต่อการช่วยเหลือ: สร้าง/สลับเคส, Slot ถัดไป และ Version
-Gemini ใช้ 2 จุด: Extractor (สกัด + จำแนกเจตนา) และ Response Generator (เรียบเรียงคำแนะนำ/ให้กำลังใจ)
-Agent 1 ไม่ปิดเคสเอง ไม่ยืนยันแทนผู้ใช้ และไม่ส่ง Draft ให้ Pipeline
-"""
-
 from __future__ import annotations
 
 import json
@@ -19,10 +7,12 @@ from contextlib import nullcontext
 from dataclasses import dataclass, field
 from datetime import datetime, timedelta
 from pathlib import Path
-from typing import Callable
+from collections.abc import Callable
+from uuid import uuid4
 
 from .case import (
     Case,
+    RiskConfirmation,
     all_slots_satisfied,
     append_raw,
     askable,
@@ -37,12 +27,26 @@ from .case import (
     summary_text,
     version_snapshot,
 )
-from .extraction import (Extractor, added_people_unknown, elderly_in_incident, ground, is_medical_or_distress, proposed_people, replaced_person,
-                         explicit_count_list, is_people_addition, reported_total, incident_clauses)
+from .extraction import (
+    Extractor,
+    added_people_unknown,
+    companion_count,
+    elderly_in_incident,
+    explicit_count_list,
+    ground,
+    incident_clauses,
+    is_medical_or_distress,
+    is_people_addition,
+    leading_people_addition,
+    proposed_people,
+    replaced_person,
+    reported_total,
+)
 from .knowledge import KBDoc, KnowledgeBase
-from .priority import RULESET_VERSION, active_seizure, evaluate_priority, mentions_risk, merge_facts_with_holds
-from .privacy import FilterResult, filter_text, normalize_text
-from .response import ResponseGenerator, FORBIDDEN, ADVICE_WORDS
+from .priority import (RULESET_VERSION, active_seizure, danger_clause, danger_signal, evaluate_priority, mentions_risk,
+                       merge_facts_with_holds, rule_for)
+from .privacy import FilterResult, contains_personal_phone, filter_text, normalize_text
+from .response import Composed, ResponseGenerator, FORBIDDEN, ADVICE_WORDS
 from .schemas import (
     AFFECTED_GROUPS,
     AFFECTED_LABELS_TH,
@@ -74,11 +78,14 @@ APP_DIR = Path(__file__).resolve().parent
 DRAFT_REMINDER_AFTER = timedelta(minutes=30)
 HOTLINES_SHOWN_RECENTLY = timedelta(hours=1)  # the greeting showed the numbers
 SUMMARY_MESSAGES = 3
-# คำถามเติมบริบทของปัญหาถามได้ไม่เกินนี้ต่อเคส ครบแล้วพักเรื่องรายละเอียด (ไม่ถือว่าครบ) ไปเก็บข้อมูลอื่นต่อ
-MAX_CONTEXT_ASKS = 3  # legacy: no longer a cap (owner 2026-12-05 17:53); detail asks pause like every item
-# Ruleset 1.2.0 follow-ups. Never ask water depth; only direction, escape and hazards.
+# Assessment follow-ups. Never ask water depth; only direction, escape and hazards.
 NO_ESCAPE_Q = "ตอนนี้ยังหนีไปที่สูงหรือจุดปลอดภัยได้ไหมคะ?"
 IMMINENT_Q = "ตอนนี้มีอันตรายที่อาจถึงชีวิตเร็ว ๆ นี้ไหมคะ เช่น บ้านกำลังพัง หรือกำลังจะถูกน้ำพัด?"
+# Ruleset 1.2.8: a danger to life that is unsure, asked, or not taken by the model is confirmed, never
+# assumed. The answer is read by priority._ASKED against these words.
+SAFETY_Q = {"life_threat": "ขอยืนยันเพื่อความปลอดภัยค่ะ จากที่บอกว่า “{clause}” ตอนนี้มีอาการแบบนั้นอยู่จริงไหมคะ?",
+            "missing_in_danger": "ขอยืนยันเพื่อความปลอดภัยค่ะ ที่บอกว่า “{clause}” ตอนนี้ยังหาตัวไม่เจอใช่ไหมคะ?"}
+TOTAL_Q = "จำนวนคนที่บอกมารวมตัวคุณแล้วหรือยังคะ? ช่วยบอกจำนวนรวมทั้งหมดอีกครั้ง เช่น รวมทั้งหมด 5 คนค่ะ"
 ROUTE_Q = "ทางออกไปจุดปลอดภัยมีอันตรายไหมคะ เช่น กระแสน้ำแรง หรือไฟฟ้ารั่ว?"
 DOWNGRADE_Q = {
     "life_threat": "ขอยืนยันนะคะ ตอนนี้ผู้ที่มีอาการฉุกเฉินรู้สึกตัวดีและหายใจปกติแล้วใช่ไหมคะ?",
@@ -88,7 +95,20 @@ DOWNGRADE_Q = {
 FILLER_ACK_LIMIT = 3
 NAME_SLOTS = (SlotName.FIRST_NAME, SlotName.LAST_NAME)
 CONTACT_SLOTS = (*NAME_SLOTS, SlotName.PHONE_NUMBER, SlotName.LOCATION)
-_NAME_PREFIX = re.compile(r"^(?:ผม|ดิฉัน|ฉัน|หนู|เรา)?\s*(?:ชื่อ(?:จริง)?|นามสกุล)?\s*(?:ว่า)?\s*(?:นาย|นางสาว|นาง|น\.ส\.)?\s*")
+_NAME_PREFIX = re.compile(r"^(?:ผม|ดิฉัน|ฉัน|หนู|เรา)?\s*(?:ชื่อ(?:จริง|เล่น)?|นามสกุล)?\s*(?:ว่า)?\s*(?:นาย|นางสาว|นาง|น\.ส\.)?\s*")
+_NAME_DECLARATION = re.compile(
+    r"^(?:(?:ผม|ดิฉัน|ฉัน|หนู|เรา)?\s*(?P<field>ชื่อ(?:จริง|เล่น)?|นามสกุล)|นาย|นางสาว|นาง|น\.ส\.)"
+)
+# Subject–predicate updates are incident text even if Thai has no spaces.
+# A subject alone (e.g. ฝน) can still be a name and goes to confirmation.
+_SITUATION_UPDATE = re.compile(
+    r"(?:^|\s)(?:ตอนนี้|เมื่อกี้|เมื่อเช้า|เมื่อคืน"
+    r"|ฝน(?:ตก|ซา|หยุด|ลง)"
+    r"|น้ำ(?:กำลัง)?(?:ขึ้น|ลง|สูง|ลด|เพิ่ม|ไหล|ท่วม|เข้า|เอ่อ)"
+    r"|ไฟ(?:ฟ้า)?(?:ดับ|ตัด|ไม่มา|รั่ว)"
+    r"|(?:ข้าว|อาหาร|น้ำดื่ม|เสบียง|ยา)(?:หมด|เหลือ|ไม่พอ|ขาด)"
+    r"|(?:หนาว|ร้อน|หิว|เหนื่อย)(?:มาก|ขึ้น|จน|แล้ว))"
+)
 _POLITE = re.compile(r"\s*(?:ครับ|ค่ะ|คะ|ค่า|จ้า|นะ)+\s*$")
 _NOT_A_NAME = ("น้ำ", "ท่วม", "ช่วย", "ไม่", "ทำไม", "อะไร", "ยังไง", "ไหม", "ได้", "แล้ว",
                "โอเค", "ตกลง", "เดี๋ยว", "แป๊บ", "แปป", "สักครู่", "ขอบคุณ", "สวัสดี", "ขอโทษ", "สะดวก", "รับทราบ")
@@ -97,9 +117,15 @@ _FILLER = re.compile(r"^(?:(?:โอเค|โอเช|ตกลง|ได้�
                      r"|จ้า|จ๊ะ|ค่ะ|คะ|ครับ|คับ|ใช่|รับทราบ|เข้าใจ|ก่อน|นะ|น่า|แล้ว|เลย|ok|okay)\s*)+$", re.IGNORECASE)
 # "I can't give this" answers to a contact or pin question (not to the people count,
 # where "ไม่มีเด็ก" is an answer). The bot stops asking that item and moves on.
-_UNABLE = re.compile(r"ไม่(?:มี|รู้|ทราบ|สะดวก|อยาก|ขอ|ได้|เป็น)|จำไม่ได้|(?:ส่ง|กด|แชร์|ทำ)(?:หมุด|ตำแหน่ง)?ไม่(?:ได้|เป็น)")
+_UNABLE_ALONE = r"ไม่(?:มี|รู้|ทราบ|สะดวก|อยาก|ขอ|ได้|เป็น)|จำไม่ได้"
+_UNABLE_TARGET = {
+    "location": r"(?:ส่ง|กด|แชร์)(?:หมุด|พิกัด|ตำแหน่ง)?ไม่(?:ได้|เป็น)|ไม่มี(?:หมุด|พิกัด|ตำแหน่ง)",
+    "first_name": r"(?:ไม่(?:สะดวก|อยาก|ขอ)(?:บอก|ให้)|ไม่(?:รู้|ทราบ|มี))ชื่อ(?:จริง)?",
+    "last_name": r"(?:ไม่(?:สะดวก|อยาก|ขอ)(?:บอก|ให้)|ไม่(?:รู้|ทราบ|มี))นามสกุล",
+    "phone_number": r"(?:ไม่(?:สะดวก|อยาก|ขอ)(?:บอก|ให้)|ไม่(?:รู้|ทราบ|มี))เบอร์(?:โทรศัพท์|โทร)?",
+}
 # A number the user says belongs to someone else (owner 2026-12-05: "ไม่นับ"; "ทุกคนต้อง ... ตอบครบ").
-_OTHERS_PHONE = re.compile(r"(?:เบอร์|โทร)\s*(?:ของ\s*)?(?:คุณ)?(?:ญาติ|ลูก|พ่อ|แม่|พี่|น้อง|เพื่อน|สามี|ภรรยา|แฟน|ป้า|ลุง|น้า|อา(?!จ)"
+_OTHERS_PHONE = re.compile(r"(?:เบอร์(?:นี้)?|โทร)\s*(?:(?:เป็น\s*)?ของ\s*)?(?:คุณ)?(?:ญาติ|ลูก|พ่อ|แม่|พี่|น้อง|เพื่อน|สามี|ภรรยา|แฟน|ป้า|ลุง|น้า|อา(?!จ)"
                            r"|ปู่|ย่า|ตา(?!ม)|ยาย|หลาน|เจ้าของบ้าน|ผู้ใหญ่บ้าน|คนอื่น)")
 # A landmark or typed address. Kept in the problem text (owner 2026-12-05: "เก็บใน problem");
 # house number, หมู่, ซอย and ถนน are already [ADDRESS] from the privacy filter.
@@ -107,7 +133,7 @@ _PLACE = re.compile(r"\[ADDRESS\]|(?:ใกล้|ตรงข้าม|ข้�
                     r"(?:วัด|โรงเรียน|ร้าน|ตลาด|เซเว่น|7-?11|ปั๊ม|สะพาน|คลอง|ห้าง|โรงพยาบาล|รพ\.?|อบต|เทศบาล"
                     r"|หมู่บ้าน|ชุมชน|มัสยิด|โบสถ์|สถานี|แยก|ป้าย|ศาลา|โรงงาน|บริษัท|คอนโด|หอพัก)")
 _UNABLE_SLOTS = (SlotName.LOCATION, SlotName.FIRST_NAME, SlotName.LAST_NAME, SlotName.PHONE_NUMBER)
-_PHONE_ONLY = re.compile(r"(?:เบอร์(?:โทรศัพท์|โทร)?|โทร)?\s*[\d +().-]{9,}\s*(?:ครับ|ค่ะ|คะ)?")
+_PHONE_ONLY = re.compile(r"(?:เบอร์(?:โทรศัพท์|โทร)?|โทรศัพท์|โทร)?\s*\[PHONE\]\s*(?:ครับ|ค่ะ|คะ)?")
 _CONTEXT_ADMIN = re.compile(r"ผู้ประสบภัย|นามสกุล|ชื่อจริง|เบอร์โทร|หมุด|พิกัด|ทั้งหมดกี่คน|แบ่ง.*กลุ่ม|ระดับน้ำ|น้ำ.{0,30}(?:สูง|ลึก|ท่วมถึง|ถึงระดับ|แค่ไหน|เท่าไร|เท่าไหร่|กี่เมตร|กี่เซน|ถึงไหน)")
 
 # Messages that arrive while Gemini is down are held and assessed later (owner decision
@@ -127,6 +153,15 @@ ExtractFn = Callable[[str, IncidentData, "str | None", str], Extraction]
 def is_filler(text: str) -> bool:
     """ข้อความรับทราบ/ขอเวลา ไม่มีสาระให้บันทึก"""
     return bool(_FILLER.fullmatch(normalize_text(text).strip()))
+
+
+_LEAD_FILLER = re.compile(r"(?:สวัสดี|ขอแจ้งเหตุ|แจ้งเหตุ|ช่วยด้วย|ขอความช่วยเหลือ|ด่วน|ครับ|ค่ะ|คะ|นะ|[\s,.!])+")
+
+
+def _incident_lead(text: str, clauses: list[str]) -> str | None:
+    """Words before the first house ("ยายหมดสติ บ้านแม่… บ้านพ่อ…"): not known to belong to either."""
+    lead = text[:text.find(clauses[0])].strip()
+    return lead if lead and not _LEAD_FILLER.fullmatch(lead) else None
 
 
 def _says(text: str, words: str) -> bool:
@@ -205,7 +240,7 @@ class Agent1:
                postback: str | None = None) -> TurnOutput:
         user = self.store.user(user_ref)
         if user["consent"] != "granted":
-            return self._consent(user, text, postback)
+            return self._consent(user, postback)
         if text is not None and text.strip() in {self.labels["new_case"], "เหตุใหม่", "แจ้งใหม่", "ขอแจ้งเหตุใหม่"}:
             postback = "new_case"
         if postback is not None:
@@ -220,7 +255,7 @@ class Agent1:
     # Consent (หัวข้อ 7)
     # ------------------------------------------------------------------
 
-    def _consent(self, user, text, postback) -> TurnOutput:
+    def _consent(self, user, postback) -> TurnOutput:
         reply = Reply()
         if postback == "consent=yes":
             user["consent"], user["consent_at"] = "granted", now_bkk().isoformat()
@@ -249,12 +284,24 @@ class Agent1:
     # ------------------------------------------------------------------
 
     def _text(self, user, text: str, *, message_id: str | None = None, reply: Reply | None = None,
-              selected: bool = False, replay: bool = False) -> TurnOutput:
+              selected: bool = False, replay: bool = False, numbers_shown: bool = False,
+              source_message_id: str | None = None) -> TurnOutput:
         reply = reply or Reply()
         case = self._current_case(user)
         f = filter_text(text)
+        if not selected and not replay:
+            safety_answer = self._answer_risk_text(user, case, text, reply)
+            if safety_answer is not None:
+                return safety_answer
         if message_id is None:
             message_id = self.store.add_raw(user["user_ref"], case.case_id if case else None, "in", "text", text)
+        if case and case.pending_question == "contact_name_confirmation":
+            choice = "yes" if _says(f.text, "ใช่|ใช่แล้ว|ถูกต้อง") else "no" if _says(f.text, "ไม่ใช่|ไม่") else None
+            if choice:
+                return self._postback(user, f"contact_name={choice}:{case.case_id}:{case.draft_rev}")
+            if not is_filler(text) and case.pending_contact_name:
+                case.pending_question = "first_name" if case.pending_contact_name[0] else "last_name"
+                case.pending_contact_name = None
         if user.get("pending_question") == "case_intent_confirmation":
             choice = "yes" if _says(f.text, "ใช่|เหตุใหม่") else "no" if _says(f.text, "ไม่ใช่|เคสเดิม") else None
             if choice and case:
@@ -264,9 +311,13 @@ class Agent1:
         if clauses:
             user["pending_question"] = "multiple_incidents"
             user["held_message_id"] = message_id
-            reply.add("มีเหตุอยู่มากกว่าหนึ่งบ้านค่ะ ขอแยกเป็นคนละเคสเพื่อไม่ให้จำนวนคนและพิกัดปนกัน ต้องการเริ่มเปิดเคสบ้านไหนก่อนคะ?")
+            self._warn_before_choice(user, f.text, reply)
+            lead = _incident_lead(f.text, clauses)
+            reply.add("มีเหตุอยู่มากกว่าหนึ่งบ้านค่ะ ขอแยกเป็นคนละเคสเพื่อไม่ให้จำนวนคนและพิกัดปนกัน "
+                      + (f"“{lead[:60]}” เป็นเหตุของบ้านไหนคะ? เลือกบ้านนั้นก่อน แล้วค่อยแจ้งอีกบ้านต่อได้ค่ะ" if lead
+                         else "ต้องการเริ่มเปิดเคสบ้านไหนก่อนคะ?"))
             reply.quick_replies = [QuickReply(label=clause.split('ที่')[0][:16], data=f"incident_focus={i}:{message_id}")
-                                   for i,clause in enumerate(clauses[:4])]
+                                   for i, clause in enumerate(clauses[:4])]
             return self._finish(user, None, reply)
 
         if case and case.pending_question == "downgrade_confirm" and case.pending_downgrade:
@@ -291,23 +342,9 @@ class Agent1:
             reply.add(self.t["phone_not_reporter"])
 
         unable_slot = next((s for s in _UNABLE_SLOTS if case and case.pending_question == s.value), None)
-        # "ยายเดินไม่ได้" or "ออกจากบ้านไม่ได้" is a risk report, not "I can't give this".
-        if (unable_slot is not None and len(f.text.strip()) <= 30 and _UNABLE.search(f.text)
-                and not f.phones and not is_medical_or_distress(f.text) and not mentions_risk(f.text)):
-            case.last_user_at = now_bkk()
-            case.slots[unable_slot].unable = True
-            if unable_slot == SlotName.LOCATION:
-                self._keep_place(case, f.text)
-            case.pending_question = None
-            case.touch(changed=True)
-            # Still required (owner 14:41/14:42): paused until the user sends something new.
-            case.slots[unable_slot].paused_rev = case.draft_rev
-            if unable_slot == SlotName.FIRST_NAME and not case.personal.last_name:
-                # "ไม่สะดวกบอกชื่อ" covers the whole name: asking the surname next made
-                # the following message ("ฝนตกต่อ") the surname.
-                case.slots[SlotName.LAST_NAME].unable = True
-                case.slots[SlotName.LAST_NAME].paused_rev = case.draft_rev
-            reply.add(self.t["slot_unable"].format(label=SLOT_LABELS_TH[unable_slot]))
+        inability = _UNABLE_TARGET[unable_slot] if unable_slot is not None else ""
+        if inability and _says(f.text, f"{_UNABLE_ALONE}|{inability}"):
+            self._mark_unable(case, unable_slot, reply)
             if not case.hotlines_given:
                 self._brief_channels(case, reply, "emergency_after")
             self._continue(case, reply)
@@ -322,7 +359,7 @@ class Agent1:
         added = (added_people_unknown(f.text) if case and case.incident.problem
                  and not (confirming and (case.people_repeat or case.pending_people_confirmation is None))
                  else None)
-        if added:
+        if added and not self._can_pause_intake(case):
             # "มีคนอีกหนึ่งคน" (owner, HTML chat 2026-12-06): ask the group, then add and resume.
             if confirming:
                 # "มีอีกคนนึงด้วย" answers "มีผู้สูงอายุ 1 คน ใช่ไหม มีใครเพิ่มเติมไหม" (02:11): the
@@ -332,18 +369,18 @@ class Agent1:
                 case.pending_people_confirmation = None
                 case.pending_people_label = None
             case.last_user_at = now_bkk()
-            case.pending_question = "people_group"
-            case.pending_people_label = str(added)
-            case.touch(changed=True)
-            ref = f"{added}:{case.case_id}:{case.draft_rev}"
-            reply.add(self.t["people_group"].format(n=added))
-            reply.quick_replies = [QuickReply(label=AFFECTED_LABELS_TH[g],
-                                              data=f"people_group={g}:{ref}") for g in AFFECTED_GROUPS]
+            self._ask_people_group(case, reply, added)
             return self._finish(user, case, reply)
 
-        if case and re.search(r"มีคนอยู่ด้วย\s*\d+", f.text):
+        # "มีคนอยู่ด้วย 3 คน" may or may not count the reporter, so the total is asked. A risk
+        # report in the same message is read first ("มีคนอยู่ด้วย 3 คน พ่อหมดสติ"), see below.
+        with_reporter = companion_count(f.text)
+        needs_total = with_reporter is not None and reported_total(f.text) is None
+        if (case and needs_total and with_reporter.start() == 0
+                and re.fullmatch(r"\s*(?:ครับ|ค่ะ|คะ)?\s*", f.text[with_reporter.end():])
+                and not self._can_pause_intake(case)):
             case.pending_question = SlotName.AFFECTED_PEOPLE.value
-            reply.add("จำนวนคนที่บอกมารวมตัวคุณแล้วหรือยังคะ? ช่วยบอกจำนวนรวมทั้งหมดอีกครั้ง เช่น รวมทั้งหมด 5 คนค่ะ")
+            reply.add(TOTAL_Q)
             return self._finish(user, case, reply)
 
         if case and case.pending_question == SlotName.PHONE_NUMBER.value:
@@ -393,7 +430,8 @@ class Agent1:
                 return self._finish(user, case, reply)
 
         # A risk report goes to extraction even while a contact item is asked ("0812345678 ยายติดเตียง").
-        if (case is not None and not is_medical_or_distress(f.text) and not mentions_risk(f.text)
+        if (case is not None and not _SITUATION_UPDATE.search(f.text)
+                and not is_medical_or_distress(f.text) and not mentions_risk(f.text)
                 and self._direct_answer(case, f, text, reply)):
             return self._finish(user, case, reply)
 
@@ -401,13 +439,9 @@ class Agent1:
         # text or be sent to the LLM. Confirm ambiguous two-word names locally.
         parts = self._name_parts(text)
         if (case and parts and len(parts) == 2 and case.incident.problem and not case.consultation_active
-                and not case.personal.first_name and case.pending_question not in {"requested_help", "reuse_contact"}):
-            case.pending_contact_name = parts
-            case.pending_question = "contact_name_confirmation"
-            case.touch(changed=True)
-            ref = f"{case.case_id}:{case.draft_rev}"
-            reply.add("ข้อความนี้คือชื่อ–นามสกุลผู้แจ้งใช่ไหมคะ? หากใช่ จะเก็บไว้เป็นข้อมูลติดต่อค่ะ")
-            reply.quick_replies = self._yes_no("contact_name", ref)
+                and not (f.first_names or f.last_names) and not case.personal.first_name
+                and case.pending_question not in {"requested_help", "reuse_contact"}):
+            self._offer_contact_name(case, reply, *parts)
             return self._finish(user, case, reply)
 
         help_choice = (case is not None and case.pending_question == "requested_help" and selected
@@ -429,9 +463,27 @@ class Agent1:
                 else:
                     return self._extractor_unavailable(user, case, exc, message_id)
             ex = ground(proposal, f.text, risk_question=self._risk_question(case) if case else None)
+        if with_reporter:
+            # Not a total: drop the count read from "มีคนอยู่ด้วย N" and ask the total after the risk.
+            for group, quote in list(ex.affected_people_evidence.items()):
+                at = f.text.find(quote)
+                if at < 0 or (at < with_reporter.end() and at + len(quote) > with_reporter.start()):
+                    setattr(ex.affected_people, group, None)
+                    del ex.affected_people_evidence[group]
+            if needs_total:
+                # Keep the reporter's exact wording until they clarify whom the count includes.
+                # A paraphrase can turn "มีคนอยู่ด้วย 3 คน" into an unsupported total.
+                ex.problem = ex.problem_evidence = f.text
 
-        if reported_total(f.text) is not None and not re.search(r"คลอง|จังหวัด|บ้านแม่|บ้านพ่อ|เหตุใหม่|อีกบ้าน", f.text):
+        if re.fullmatch(r"\s*(?:ขอแก้(?:ไข)?\s*)?(?:รวม(?:ทั้งหมด)?|ทั้งหมด|มี|เหลือ)?\s*\d+\s*คน\s*(?:ครับ|ค่ะ|คะ)?", f.text):
             ex.case_intent = CaseIntent.SAME_CASE
+        mixed_addition = leading_people_addition(f.text) if reported_total(f.text) is None else None
+        if mixed_addition:
+            _, end = mixed_addition
+            for group, quote in list(ex.affected_people_evidence.items()):
+                if f.text.find(quote) < end:
+                    setattr(ex.affected_people, group, None)
+                    del ex.affected_people_evidence[group]
         # Multi-Case: เจตนาและการยืนยันเป็นตัวแยกเคส ไม่ใช้ระยะทาง
         actives = self.store.active_cases(user["user_ref"])
         has_incident = bool(ex.intents or ex.problem or ex.affected_people.has_anyone())
@@ -439,21 +491,22 @@ class Agent1:
                 and not ex.affected_people.has_anyone() and ex.help_status != "known"
                 and not any(v is True for v in ex.risk_facts.model_dump().values())):
             has_incident = False  # "ควรเตรียมอะไรใส่กระเป๋าฉุกเฉิน น้ำยังไม่เข้าบ้าน": answer, no case
-        if ex.case_intent == CaseIntent.UNCLEAR and len(actives) > 1 and not selected:
-            return self._ask_case_selection(user, actives, message_id, reply)
-        if case is None and len(actives) > 1 and has_incident and not selected:
+        if ((ex.case_intent == CaseIntent.UNCLEAR and len(actives) > 1 and not selected)
+                or (case is None and len(actives) > 1 and has_incident and not selected)):
+            self._warn_before_choice(user, f.text, reply, ex)
             return self._ask_case_selection(user, actives, message_id, reply)
         if case is None and len(actives) == 1:
             case = actives[0]
         if ex.case_intent == CaseIntent.NEW_CASE and ex.problem and case is not None and not selected and (case.incident.problem or case.current_version):
             user["pending_question"] = "case_intent_confirmation"
             user["held_message_id"] = message_id
+            self._warn_before_choice(user, f.text, reply, ex)
             ref = f"{case.case_id}:{case.draft_rev}:{message_id}"
-            reply.add("ข้อความนี้เป็นเหตุใหม่ แยกจากเคสที่กำลังคุยอยู่ใช่ไหมคะ? ถ้าเป็นข้อมูลเพิ่มเติม เลือกเคสเดิมได้เลยค่ะ")
+            reply.add("ข้อความนี้เป็นเรื่องใหม่ หรืออยากเพิ่มข้อมูลในเรื่องเดิมคะ?")
             reply.quick_replies = [QuickReply(label="เหตุใหม่", data=f"case_intent=yes:{ref}"),
-                                   QuickReply(label="เพิ่มเติมเคสเดิม", data=f"case_intent=no:{ref}")]
+                                   QuickReply(label="เพิ่มในเรื่องเดิม", data=f"case_intent=no:{ref}")]
             return self._finish(user, None, reply)
-        elif case is None and has_incident:
+        if case is None and has_incident:
             case = self._open_case(user)
         if case is None:
             # ถามหรือระบายความรู้สึกโดยยังไม่แจ้งเหตุ: ตอบได้โดยไม่สร้างเคส
@@ -462,10 +515,19 @@ class Agent1:
             return self._finish(user, None, reply)
 
         self.store.attach_raw(message_id, case.case_id)
+        unbound_safety_question = (case.context_question if self._safety_question_pending(case)
+                                   and self._pending_risk(case) is None else None)
+        if numbers_shown:  # with the question the user just answered by picking a house or case
+            case.hotlines_given = True
         if ex.case_intent == CaseIntent.RELOCATE:
             case.expect_relocation = True
         previous_people = case.incident.affected_people.model_copy() if is_people_addition(f.text) else None
         self._merge(case, ex, f)
+        if mixed_addition and case.pending_people_confirmation is None:
+            case.pending_people_label = str(mixed_addition[0])
+        if (unable_slot is not None and case.pending_question == unable_slot.value
+                and re.match(inability, f.text.strip()) and not case.slots[unable_slot].satisfied):
+            self._mark_unable(case, unable_slot, reply)
         if previous_people is not None and case.pending_people_confirmation is None:
             people = case.incident.affected_people
             added = [(group, (getattr(people, group) or 0) - (getattr(previous_people, group) or 0))
@@ -491,11 +553,31 @@ class Agent1:
         if first_critical_reply:
             # Owner 2026-12-05 18:10: Critical gets 1669/1784 at once, briefly, once.
             case.emergency_notified = True
-            self._brief_channels(case, reply, "emergency_now")
+            if not numbers_shown:
+                self._brief_channels(case, reply, "emergency_now")
         fallback_only = self._support(reply, case, ex, f, first_critical_reply=first_critical_reply)
         if not self._is_critical(case) and case.help_status != "missing" and ((fallback_only and case.consultation_active)
                 or (not case.context_complete and not case.context_question)):
             self._clarify_context(case, f.text)
+        danger = None if self._is_critical(case) else danger_clause(f.text)
+        if danger and getattr(case.priority_facts, danger[0]) is not True:
+            clause = _mask_personal(case, danger[1])
+            question = SAFETY_Q[danger[0]].format(clause=clause[:60])
+            if question == unbound_safety_question or question not in case.conversation_context.asked_questions:
+                # Safety first: the numbers and a question, without setting the fact.
+                if not numbers_shown:
+                    self._brief_channels(case, reply, "privacy_notice_emergency")
+                case.risk_confirmation = RiskConfirmation(
+                    question_id=uuid4().hex, draft_rev=case.draft_rev, fact=danger[0],
+                    source_message_id=source_message_id or message_id, clause=clause, question=question,
+                )
+                self._ask_risk_question(case, reply, danger[0], question)
+                reply.parts[-1] = f"เคส {case.case_id} — {question}"
+                reply.quick_replies = self._risk_buttons(case, case.risk_confirmation)
+                return self._finish(user, case, reply)
+        if self._can_pause_intake(case):
+            self._pause_intake(case, reply)
+            return self._finish(user, case, reply)
         if ex.case_intent == CaseIntent.RELOCATE and not ex.problem:
             reply.add(self.t["relocation_ask_pin"])
             reply.quick_replies = [QuickReply(type="location", label=self.labels["share_location"])]
@@ -508,9 +590,36 @@ class Agent1:
                 self._continue(case, reply)
             else:
                 case.pending_question = "consultation"
+        elif needs_total and not (self._is_critical(case) and case.personal.location is None):
+            case.pending_question = SlotName.AFFECTED_PEOPLE.value  # the same question, after the risk
+            if not case.hotlines_given:
+                self._brief_channels(case, reply, "emergency_after")
+            reply.add(TOTAL_Q)
         else:
             self._continue(case, reply, resumed=interjected, count_unclear=ex.count_unclear)
+            if needs_total:  # after the pin request; a total is read whatever is pending
+                reply.add(TOTAL_Q)
         return self._finish(user, case, reply)
+
+    def _mark_unable(self, case: Case, slot: SlotName, reply: Reply) -> None:
+        case.last_user_at = now_bkk()
+        case.pending_question = None
+        case.touch(changed=True)
+        case.slots[slot].unable = True
+        case.slots[slot].paused_rev = case.draft_rev
+        if slot == SlotName.FIRST_NAME and not case.personal.last_name:
+            case.slots[SlotName.LAST_NAME].unable = True
+            case.slots[SlotName.LAST_NAME].paused_rev = case.draft_rev
+        reply.add(self.t["slot_unable"].format(label=SLOT_LABELS_TH[slot]))
+
+    def _ask_people_group(self, case: Case, reply: Reply, added: int) -> None:
+        case.pending_question = "people_group"
+        case.pending_people_label = str(added)
+        case.touch(changed=True)
+        ref = f"{added}:{case.case_id}:{case.draft_rev}"
+        reply.add(self.t["people_group"].format(n=added))
+        reply.quick_replies = [QuickReply(label=AFFECTED_LABELS_TH[g],
+                                          data=f"people_group={g}:{ref}") for g in AFFECTED_GROUPS]
 
     @staticmethod
     def _keep_place(case: Case, filtered: str) -> None:
@@ -529,7 +638,8 @@ class Agent1:
     def _direct_answer(self, case: Case, f: FilterResult, text: str, reply: Reply) -> bool:
         """คำตอบของคำถาม PII บันทึกตรงลง Personal Data โดยไม่ผ่าน LLM"""
         pending = case.pending_question
-        if case.intake_status == IntakeStatus.AWAITING_USER_INPUT and pending is None:
+        if (case.intake_status == IntakeStatus.AWAITING_USER_INPUT and pending is None
+                and not self._can_pause_intake(case)):
             missing = [s for s in missing_slots(case) if s in NAME_SLOTS]
             if not re.match(r"\s*(?:ผม|ดิฉัน|ฉัน|หนู|เรา)?\s*ชื่อ", normalize_text(text)):
                 # The user said they cannot give this name: free text such as "ฝนตกต่อ" is
@@ -540,12 +650,18 @@ class Agent1:
             parts = self._name_parts(text)
             if missing and parts and (len(parts) == 2 or len(missing) == 1):
                 pending = missing[0].value
-        if (pending != SlotName.PHONE_NUMBER.value and f.phones and not case.personal.phone_number
-                and _PHONE_ONLY.fullmatch(normalize_text(text).strip())):
-            pending = SlotName.PHONE_NUMBER.value  # a phone number sent on its own, asked or not
-        if pending == SlotName.PHONE_NUMBER.value and f.phones:
+        phone_only = len(f.phones) == 1 and _PHONE_ONLY.fullmatch(f.text.strip())
+        if phone_only and (pending == SlotName.PHONE_NUMBER.value or not case.personal.phone_number):
             case.personal.phone_number = f.phones[0]
         elif pending in (SlotName.FIRST_NAME.value, SlotName.LAST_NAME.value) and (parts := self._name_parts(text)):
+            declaration = _NAME_DECLARATION.match(normalize_text(text).strip())
+            if declaration and declaration["field"] and len(parts) == 2 and f.first_names and not f.last_names:
+                return False  # An unlabelled second token is not necessarily a surname.
+            if not declaration:
+                first = parts[0] if pending == SlotName.FIRST_NAME.value or len(parts) == 2 else None
+                last = parts[-1] if pending == SlotName.LAST_NAME.value or len(parts) == 2 else None
+                self._offer_contact_name(case, reply, first, last)
+                return True
             if pending == SlotName.FIRST_NAME.value:
                 case.personal.first_name = parts[0]
                 if len(parts) == 2:
@@ -562,13 +678,21 @@ class Agent1:
         self._continue(case, reply)
         return True
 
+    def _offer_contact_name(self, case: Case, reply: Reply, first: str | None, last: str | None) -> None:
+        case.pending_contact_name = [first, last]
+        case.pending_question = "contact_name_confirmation"
+        case.touch(changed=True)
+        field = "ชื่อและนามสกุล" if first and last else "ชื่อ" if first else "นามสกุล"
+        reply.add(f"ข้อความเมื่อกี้เป็น{field}ของคนที่ให้ติดต่อกลับใช่ไหมคะ?")
+        reply.quick_replies = self._yes_no("contact_name", f"{case.case_id}:{case.draft_rev}")
+
     @staticmethod
     def _name_parts(text: str) -> list[str] | None:
         if is_filler(text) or proposed_people(normalize_text(text)) is not None:
             return None
         t = _POLITE.sub("", _NAME_PREFIX.sub("", normalize_text(text).strip()))
         parts = t.split()
-        if is_medical_or_distress(t) or is_filler(t) or mentions_risk(t):  # "ยายติดเตียง" is not a name
+        if _SITUATION_UPDATE.search(t) or is_medical_or_distress(t) or is_filler(t) or mentions_risk(t):
             return None
         if not 1 <= len(parts) <= 2 or "?" in t or any(w in t for w in _NOT_A_NAME):
             return None
@@ -662,11 +786,12 @@ class Agent1:
                 case.context_question = None
             case.pending_people_confirmation = None
             case.pending_people_label = None
+        total = reported_total(f.text)
         proposal = proposed_people(f.text)
         adding = is_people_addition(f.text)
         added = (proposal if proposal and adding else
                  {g: v for g in AFFECTED_GROUPS if (v := getattr(ex.affected_people, g)) is not None} if adding else None)
-        if added and added == case.last_people_added and reported_total(f.text) is None:
+        if added and added == case.last_people_added and total is None:
             # The same "เพิ่มอีก N คน" again: ask whether it is the same person (owner bug 2026-12-05).
             current = case.incident.affected_people
             case.pending_people_confirmation = AffectedPeople(**{
@@ -690,7 +815,6 @@ class Agent1:
         elif ex.affected_people.has_anyone():
             case.pending_people_confirmation = None
             case.pending_people_label = None
-        total = reported_total(f.text)
         if total is not None and sum(getattr(ex.affected_people, group) or 0 for group in AFFECTED_GROUPS) == total:
             case.incident.affected_people = AffectedPeople()
             total = None  # Preserve an explicit breakdown that accounts for the whole total.
@@ -754,7 +878,81 @@ class Agent1:
     def _risk_question(case: Case) -> str | None:
         """The question this message answers, when a short reply can settle a priority fact."""
         pending = case.pending_question or ""
+        if Agent1._safety_question_pending(case):
+            return None  # Safety answers require a validated case and question.
         return case.context_question if pending == "problem" or pending.startswith("assessment:") else None
+
+    @staticmethod
+    def _safety_question_pending(case: Case) -> bool:
+        return (case.pending_question in {"assessment:life_threat", "assessment:missing_in_danger"}
+                and bool(case.context_question and case.context_question.startswith("ขอยืนยันเพื่อความปลอดภัย")))
+
+    def _pending_risk(self, case: Case) -> RiskConfirmation | None:
+        question = case.risk_confirmation
+        if (question and self._safety_question_pending(case) and case.context_question == question.question
+                and case.pending_question == f"assessment:{question.fact}" and case.draft_rev == question.draft_rev):
+            return question
+        return None
+
+    def _risk_buttons(self, case: Case, question: RiskConfirmation) -> list[QuickReply]:
+        return self._yes_no("risk_confirm", f"{case.case_id}:{question.draft_rev}:{question.question_id}")
+
+    def _answer_risk_text(self, user, current: Case | None, text: str, reply: Reply) -> TurnOutput | None:
+        match = re.fullmatch(r"\s*(?:(?:เคส\s*)?(INC-\d{6,})\s*)?(ใช่(?:แล้ว)?|ไม่(?:ใช่)?|ถูกต้อง|ยืนยัน)(?:\s*(?:ครับ|ค่ะ|คะ))?\s*"
+                             r"(?:(?:เคส\s*)?(INC-\d{6,})\s*)?", normalize_text(text), re.IGNORECASE)
+        if not match:
+            return None
+        before, answer, after = match.groups()
+        case_id = (before or after or "").upper()
+        candidates = [case for case in self.store.active_cases(user["user_ref"]) if self._safety_question_pending(case)]
+        if not candidates and not case_id:
+            return None
+        competing = bool(user.get("pending_question") or (current and not self._safety_question_pending(current)
+                         and ((current.pending_question or "").startswith("assessment:") or current.pending_question in {
+                             "problem", "downgrade_confirm", "reuse_contact", "contact_name_confirmation",
+                             "affected_people_confirmation", "location_choice"})))
+        if case_id:
+            targets = [case for case in candidates if case.case_id == case_id and not (before and after)]
+        else:
+            targets = candidates if len(candidates) == 1 and not competing else []
+        if len(targets) == 1 and (question := self._pending_risk(targets[0])):
+            target = targets[0]
+            response_id = self.store.add_raw(user["user_ref"], target.case_id, "in", "text", text)
+            return self._resolve_risk(user, target, question, not answer.startswith("ไม่"), reply, response_id, answer)
+        self.store.add_raw(user["user_ref"], None, "in", "text", text)
+        if targets or not candidates:
+            reply.add("ยังยืนยันจากข้อความนี้ไม่ได้ค่ะ กรุณาระบุเลขเคสและแจ้งคนกับอาการอีกครั้ง")
+        else:
+            reply.add("หมายถึงเคสไหนคะ? เลือกจากปุ่ม หรือพิมพ์เลขเคสพร้อมคำว่า ‘ใช่’ หรือ ‘ไม่’ ได้เลยค่ะ")
+            reply.quick_replies = [
+                QuickReply(label=case.case_id,
+                           data=f"risk_review={case.case_id}:{question.draft_rev}:{question.question_id}")
+                for case in candidates if (question := self._pending_risk(case))
+            ][:13]
+        return self._finish(user, None, reply)
+
+    def _resolve_risk(self, user, case: Case, question: RiskConfirmation, accepted: bool,
+                      reply: Reply, response_id: str, answer: str) -> TurnOutput:
+        case.risk_confirmation = None
+        case.pending_question = case.context_question = None
+        case.last_user_at = now_bkk()
+        current_value = getattr(case.priority_facts, question.fact)
+        # A denial of suspected danger cannot clear an established case-wide fact.
+        if current_value is not True:
+            case.priority_facts = case.priority_facts.model_copy(update={question.fact: accepted})
+            case.risk_fact_evidence[question.fact] = f"{question.clause} — ตอบยืนยัน: {answer}"
+            self._refresh_priority(case)
+        self._data_changed(case)
+        reply.add(f"จดคำตอบไว้ในเรื่องเลขที่ {case.case_id} แล้วค่ะ")
+        if self._is_critical(case) and not case.emergency_notified:
+            case.emergency_notified = True
+            self._brief_channels(case, reply, "emergency_now")
+        if user["current_case_id"] == case.case_id and not user.get("pending_question"):
+            self._continue(case, reply)
+        return self._finish(user, case, reply, risk_resolution={
+            **question.model_dump(mode="json"), "response_message_id": response_id,
+            "answer": answer, "accepted": accepted, "fact_updated": current_value is not True,
+        })
 
     def _ask_downgrade(self, case: Case, reply: Reply) -> None:
         """Medical risk ended per the reporter: confirm before lowering priority."""
@@ -782,9 +980,9 @@ class Agent1:
                 case.risk_fact_evidence[name] = quote
             case.priority_facts = type(case.priority_facts)(**facts)
             self._refresh_priority(case)
-            reply.add("รับทราบค่ะ ปรับข้อมูลตามที่ยืนยันแล้ว หากอาการกลับมาแย่ลง แจ้งได้ทันทีนะคะ")
+            reply.add("ปรับข้อมูลอาการตามที่ยืนยันแล้วค่ะ หากอาการแย่ลง พิมพ์บอกได้ทันทีค่ะ")
         else:
-            reply.add("รับทราบค่ะ ยังถือว่าเร่งด่วนเหมือนเดิมนะคะ")
+            reply.add("ขอบคุณที่บอกค่ะ เรื่องนี้ยังเร่งด่วนอยู่ค่ะ")
         self._clear_downgrade(case, confirmed=confirmed)
         if confirmed:
             self._data_changed(case)
@@ -829,10 +1027,25 @@ class Agent1:
                     if (doc := self.kb.hotline(number))]
         if not channels:
             return False
-        reply.add(self.t[intro])
-        reply.add("\n".join(self.t["privacy_emergency_channels"][number] for number, _ in channels))
+        lines = [self.t[intro], "\n".join(self.t["privacy_emergency_channels"][number] for number, _ in channels)]
+        if intro in {"emergency_now", "privacy_notice_emergency"}:
+            reply.parts[0:0] = lines
+        else:
+            reply.parts.extend(lines)
         reply.kb_doc_ids.extend(doc.kb_doc_id for _, doc in channels if doc.kb_doc_id not in reply.kb_doc_ids)
         return True
+
+    def _warn_before_choice(self, user, text: str, reply: Reply, ex: Extraction | None = None) -> None:
+        """A possible danger to life: the emergency numbers now, before waiting for a house or a case."""
+        signal = danger_signal(text)
+        if ex is not None and rule_for(ex.risk_facts.model_dump()).startswith("C"):
+            signal = "reported"
+        if signal and self._emergency_lines(reply, "emergency_now" if signal == "reported" else "privacy_notice_emergency"):
+            user["hotlines_shown_at"] = now_bkk().isoformat()
+
+    def _warned(self, held: str) -> bool:
+        """The numbers were shown with the question this pick answers (see _warn_before_choice)."""
+        return danger_signal(filter_text(held).text) is not None and bool(self._hotlines())
 
     def _hotlines(self) -> list[KBDoc]:
         """The 1669 and 1784 documents, each only if approved in the KB."""
@@ -868,7 +1081,8 @@ class Agent1:
     # Knowledge-grounded support without severity classification.
     def _support(self, reply: Reply, case: Case | None, ex: Extraction, f: FilterResult, *,
                  first_critical_reply: bool = False) -> bool:
-        if active_seizure(f.text) and (seizure_doc := self.kb.by_id.get("medical_seizure_first_aid")):
+        if (active_seizure(f.text) and (seizure_doc := self.kb.by_id.get("medical_seizure_first_aid"))
+                and not contains_personal_phone(seizure_doc.text)):
             if case is None or case.conversation_context.last_support != seizure_doc.text:
                 reply.add(seizure_doc.text)
                 reply.kb_doc_ids.append(seizure_doc.kb_doc_id)
@@ -895,7 +1109,11 @@ class Agent1:
                                  docs=docs, allowed_numbers=allowed,
                                  empathy_template=self._empathy_template(f.text),
                                  conversation_context=self._conversation_context(case) if case else "")
-        if not case or composed.text != case.conversation_context.last_support:
+        if consulting and referring_back and docs and not composed.kb_doc_ids:
+            doc = docs[0]
+            if not contains_personal_phone(doc.text):
+                composed = Composed(doc.text, [doc.kb_doc_id], True)
+        if not case or (consulting and referring_back) or composed.text != case.conversation_context.last_support:
             reply.add(composed.text)
         if case:
             case.conversation_context.last_support = composed.text
@@ -926,12 +1144,17 @@ class Agent1:
     @staticmethod
     def _question_answered(case: Case, question: str) -> bool:
         def key(value):
-            value = re.sub(r"ไม่ทราบว่า|ตอนนี้|คุณพ่อ|คุณแม่|แผล|ครับ|ค่ะ|คะ|[\s?？]", "", value)
-            return value
+            return re.sub(r"ไม่ทราบว่า|ตอนนี้|คุณพ่อ|คุณแม่|แผล|ครับ|ค่ะ|คะ|[\s?？]", "", value)
         current = key(question)
-        return any(len(current) >= 8 and (current in key(item.question) or key(item.question) in current)
-                   for item in case.conversation_context.answers
-                   if item.subject == case.context_subject and len(key(item.question)) >= 8)
+        if len(current) < 8:
+            return False
+        for item in case.conversation_context.answers:
+            if item.subject != case.context_subject:
+                continue
+            previous = key(item.question)
+            if len(previous) >= 8 and (current in previous or previous in current):
+                return True
+        return False
 
     def _asked_before(self, case: Case, question: str) -> bool:
         key = _question_key(question)
@@ -948,12 +1171,12 @@ class Agent1:
         if self._detail_paused(case):
             return None  # paused: the user added nothing new after two asks
         stored = None if self._asks_known_help(case, case.context_question) else case.context_question
-        for question in (stored, self.t["ask"]["problem"], *self.t["ask"]["problem_alt"]):
+        pool = [self.t["ask"]["problem"], *self.t["ask"]["problem_alt"]]
+        for question in (stored, *pool):
             if question and not self._asked_before(case, question) and not self._question_answered(case, question):
                 return question
         if state.asked_rev is not None and case.draft_rev > state.asked_rev:
             # Every wording has been used, but the user added something: ask again in turn.
-            pool = [self.t["ask"]["problem"], *self.t["ask"]["problem_alt"]]
             return pool[state.ask_count % len(pool)]
         return None
 
@@ -994,8 +1217,8 @@ class Agent1:
         reply = Reply()
         channels = self._hotlines()
         key = "service_unavailable_queued" if held else "service_unavailable"
-        reply.add(self.t[key] if channels else self.t[key + "_no_kb"])
         self._add_channels(reply, channels)
+        reply.add(self.t[key] if channels else self.t[key + "_no_kb"])
         return reply
 
     def fallback_output(self) -> TurnOutput:
@@ -1107,7 +1330,12 @@ class Agent1:
 
     def _add_channels(self, reply: Reply, docs: list[KBDoc]) -> None:
         for d in docs:
-            reply.add(self.t["channel_line"].format(text=d.text))
+            text = d.text
+            if contains_personal_phone(text):
+                text = self.t["privacy_emergency_channels"].get(d.hotline)
+                if not text:
+                    continue
+            reply.add(self.t["channel_line"].format(text=text))
             reply.kb_doc_ids.append(d.kb_doc_id)
 
     # ------------------------------------------------------------------
@@ -1156,6 +1384,9 @@ class Agent1:
         if case.intake_status == IntakeStatus.CONFIRMED:
             reply.quick_replies = [QuickReply(label=self.labels["new_case"], data="new_case")]
             return
+        if self._can_pause_intake(case):
+            self._pause_intake(case, reply)
+            return
         note_unanswered(case)
         help_askable = self._note_help_unanswered(case)
         if self._is_critical(case) and not case.emergency_notified:
@@ -1172,7 +1403,7 @@ class Agent1:
             case.intake_status = IntakeStatus.COLLECTING
             case.help_ask_count += 1
             case.help_asked_rev = case.draft_rev
-            reply.add(self.t["ask_requested_help"] if case.help_ask_count < 2 else "ยังไม่ทราบความช่วยเหลือที่ต้องการค่ะ เลือกด้านล่างหรือพิมพ์บอกได้เมื่อพร้อมนะคะ")
+            reply.add(self.t["ask_requested_help"] if case.help_ask_count < 2 else "เมื่อพร้อม เลือกสิ่งที่ต้องการจากปุ่มหรือพิมพ์บอกได้เลยค่ะ")
             ref = f"{case.case_id}:{case.draft_rev}"
             reply.quick_replies = [QuickReply(label=label, data=f"request_help={key}:{ref}") for key,label in (
                 ("food", "อาหารและน้ำดื่ม"), ("boat", "เรือช่วยอพยพ"), ("consult", "ปรึกษาเบื้องต้น"), ("unsure", "ยังไม่แน่ใจ"))]
@@ -1208,11 +1439,14 @@ class Agent1:
         if case.pending_people_confirmation is not None:
             self._ask_people_confirmation(case, reply)
             return
+        if case.pending_people_label and case.pending_people_label.isdecimal():
+            self._ask_people_group(case, reply, int(case.pending_people_label))
+            return
         if case.consultation_active:
             case.pending_question = "consultation"
             if not reply.parts:
                 reply.add(self.t["support_ack"])
-            reply.quick_replies = [QuickReply(label="กรอกข้อมูลส่งต่อ", data=f"intake={case.case_id}")]
+            reply.quick_replies = [QuickReply(label="เตรียมข้อมูลส่งต่อ", data=f"intake={case.case_id}")]
             return
         if all_slots_satisfied(case):
             if case.priority.rule_id == "P1":
@@ -1249,6 +1483,22 @@ class Agent1:
         elif not reply.parts:
             reply.add(self.t["missing_idle"])  # ไม่ถามซ้ำ ตอบรับสั้น ๆ เพื่อให้ LINE มีข้อความตอบกลับเสมอ
 
+    @staticmethod
+    def _can_pause_intake(case: Case) -> bool:
+        # L1 alone does not rule out every positive risk fact (e.g. rising water).
+        return (case.case_status == CaseStatus.ACTIVE and case.priority.rule_id == "L1"
+                and case.help_status == "none" and bool(case.help_evidence)
+                and not case.pending_downgrade
+                and not (case.risk_confirmation and case.pending_question == f"assessment:{case.risk_confirmation.fact}")
+                and not any(value is True for fact, value in case.priority_facts.model_dump().items()
+                            if fact != "in_safe_place"))
+
+    def _pause_intake(self, case: Case, reply: Reply) -> None:
+        if case.intake_status != IntakeStatus.CONFIRMED:
+            case.intake_status = IntakeStatus.AWAITING_USER_INPUT
+        case.pending_question = None
+        reply.add(self.t["no_help_pause"])
+
     def _ask_slot(self, case: Case, reply: Reply, slot: SlotName, *, resumed: bool = False,
                   count_unclear: bool = False) -> None:
         """First ask uses the usual wording; later asks are worded differently and offer
@@ -1262,6 +1512,8 @@ class Agent1:
             question = alts[(state.ask_count - 1) % len(alts)]
         else:
             question = self.t["ask"][slot.value]
+        if slot == SlotName.AFFECTED_PEOPLE and not state.ask_count:
+            reply.add(self.t["people_context"].get(case.priority.rule_id))
         if resumed and case.pending_question == slot.value:
             question = self.t["resume_prefix"].format(label=SLOT_LABELS_TH[slot]) + question
         mark_asked(case, slot)
@@ -1304,7 +1556,7 @@ class Agent1:
             return
         case.pending_question = None
         case.intake_status = IntakeStatus.AWAITING_USER_INPUT
-        reply.add("ข้อมูลที่มีอยู่ยังไม่เข้าเกณฑ์ประเมินความเร่งด่วนค่ะ เคสยังไม่ถูกส่งต่อ หากทราบสถานการณ์หรือความต้องการเพิ่ม พิมพ์บอกได้เลยนะคะ")
+        reply.add("ยังต้องรู้สถานการณ์อีกเล็กน้อยก่อนประเมินความเร่งด่วนค่ะ เรื่องนี้ยังไม่ได้ส่งต่อ หากมีรายละเอียดเพิ่ม พิมพ์บอกได้เลยค่ะ")
 
     def _confirm_buttons(self, case: Case) -> list[QuickReply]:
         ref = f"{case.case_id}:{case.draft_rev}"
@@ -1375,14 +1627,34 @@ class Agent1:
         reply = Reply()
         key, _, value = data.partition("=")
         case = self._current_case(user)
+        if key in {"risk_confirm", "risk_review"}:
+            choice, _, ref = value.partition(":") if key == "risk_confirm" else ("", "", value)
+            target_id, _, rest = ref.partition(":")
+            rev, _, question_id = rest.partition(":")
+            target = self.store.load_case(target_id)
+            if (target is None or target.user_ref != user["user_ref"] or target.case_status != CaseStatus.ACTIVE
+                    or not self._is_current(target, target_id, rev)
+                    or not (question := self._pending_risk(target)) or question.question_id != question_id
+                    or (key == "risk_confirm" and choice not in {"yes", "no"})):
+                return self._stale(user, case, reply)
+            if key == "risk_review":
+                reply.add(f"เคส {target.case_id} — {question.question}")
+                reply.quick_replies = self._risk_buttons(target, question)
+                return self._finish(user, target, reply)
+            response_id = self.store.add_raw(user["user_ref"], target.case_id, "in", "postback", data)
+            return self._resolve_risk(user, target, question, choice == "yes", reply, response_id,
+                                      "ใช่" if choice == "yes" else "ไม่")
         if key == "contact_name":
             parts = value.split(":")
-            if (len(parts) != 3 or not case or parts[0] not in {"yes", "no"} or parts[1] != case.case_id
-                    or parts[2] != str(case.draft_rev) or case.pending_question != "contact_name_confirmation"
-                    or case.pending_contact_name is None):
+            if (len(parts) != 3 or parts[0] not in {"yes", "no"} or not self._is_current(case, parts[1], parts[2])
+                    or case.pending_question != "contact_name_confirmation" or case.pending_contact_name is None):
                 return self._stale(user, case, reply)
             if parts[0] == "yes":
-                case.personal.first_name, case.personal.last_name = case.pending_contact_name
+                first, last = case.pending_contact_name
+                if first is not None:
+                    case.personal.first_name = first
+                if last is not None:
+                    case.personal.last_name = last
             case.pending_contact_name = None
             case.pending_question = None
             self._data_changed(case)
@@ -1390,8 +1662,8 @@ class Agent1:
             return self._finish(user, case, reply)
         if key == "people_group":
             parts = value.split(":")
-            if (len(parts) != 4 or not case or parts[0] not in AFFECTED_GROUPS or not parts[1].isdigit()
-                    or parts[2] != case.case_id or parts[3] != str(case.draft_rev)):
+            if (len(parts) != 4 or parts[0] not in AFFECTED_GROUPS or not parts[1].isdigit()
+                    or not self._is_current(case, parts[2], parts[3])):
                 return self._stale(user, case, reply)
             label = AFFECTED_LABELS_TH[parts[0]]
             return self._text(user, f"มี{label}เพิ่มอีก {parts[1]} คน", selected=True)
@@ -1399,32 +1671,35 @@ class Agent1:
             parts = value.split(":")
             texts = {"food": "ต้องการอาหารและน้ำดื่ม", "boat": "ต้องการเรือช่วยอพยพ", "consult": "อยากปรึกษา",
                      "unsure": "ยังไม่แน่ใจว่าต้องการอะไร"}
-            if (len(parts) != 3 or not case or parts[0] not in texts or parts[1] != case.case_id
-                    or parts[2] != str(case.draft_rev)):
+            if len(parts) != 3 or parts[0] not in texts or not self._is_current(case, parts[1], parts[2]):
                 return self._stale(user, case, reply)
             return self._text(user, texts[parts[0]], selected=True)
         if key == "case_intent":
             parts = value.split(":")
-            if (len(parts) != 4 or not case or parts[0] not in {"yes", "no"} or parts[1] != case.case_id
-                    or parts[2] != str(case.draft_rev) or user.get("pending_question") != "case_intent_confirmation"
+            if (len(parts) != 4 or parts[0] not in {"yes", "no"} or not self._is_current(case, parts[1], parts[2])
+                    or user.get("pending_question") != "case_intent_confirmation"
                     or user.get("held_message_id") != parts[3]):
                 return self._stale(user, case, reply)
             held = self.store.raw(parts[3]) or ""
             user["pending_question"] = user["held_message_id"] = None
             if parts[0] == "yes":
                 self._open_case(user)
-            return self._text(user, held, message_id=parts[3], selected=True)
+            return self._text(user, held, message_id=parts[3], selected=True, numbers_shown=self._warned(held))
         if key == "incident_focus":
             parts = value.split(":")
             if (len(parts) != 2 or user.get("pending_question") != "multiple_incidents"
                     or user.get("held_message_id") != parts[1] or not parts[0].isdigit()):
                 return self._stale(user, case, reply)
-            clauses = incident_clauses(self.store.raw(parts[1]) or "")
+            held = self.store.raw(parts[1]) or ""
+            clauses = incident_clauses(held)
             if int(parts[0]) >= len(clauses):
                 return self._stale(user, case, reply)
             user["pending_question"] = user["held_message_id"] = None
             self._open_case(user)
-            return self._text(user, clauses[int(parts[0])], selected=True)
+            # The words before the first house go with the house the user picked for them.
+            lead = _incident_lead(held, clauses)
+            return self._text(user, f"{lead} {clauses[int(parts[0])]}" if lead else clauses[int(parts[0])],
+                              source_message_id=parts[1], selected=True, numbers_shown=self._warned(held))
         if key == "intake":
             if case is None or case.case_id != value:
                 return self._stale(user, case, reply)
@@ -1433,8 +1708,7 @@ class Agent1:
             return self._finish(user, case, reply)
         if key == "people_confirm":
             parts = value.split(":")
-            if (len(parts) != 3 or parts[0] not in {"yes", "no"} or case is None
-                    or case.case_id != parts[1] or str(case.draft_rev) != parts[2]
+            if (len(parts) != 3 or parts[0] not in {"yes", "no"} or not self._is_current(case, parts[1], parts[2])
                     or case.pending_question != "affected_people_confirmation"
                     or case.pending_people_confirmation is None):
                 return self._stale(user, case, reply)
@@ -1456,8 +1730,13 @@ class Agent1:
             reply.add(self.t["case_selected"].format(case_id=selected.case_id))
             text = self.store.raw(held) if held else None
             if text:
-                return self._text(user, text, message_id=held, reply=reply, selected=True)
-            self._continue(selected, reply)
+                return self._text(user, text, message_id=held, reply=reply, selected=True,
+                                  numbers_shown=self._warned(text))
+            if question := self._pending_risk(selected):
+                reply.add(f"เคส {selected.case_id} — {question.question}")
+                reply.quick_replies = self._risk_buttons(selected, question)
+            else:
+                self._continue(selected, reply)
             return self._finish(user, selected, reply)
         if key in ("confirm", "edit"):
             case_id, _, rev = value.partition(":")
@@ -1475,7 +1754,7 @@ class Agent1:
         if key == "downgrade":
             choice, _, ref = value.partition(":")
             target_id, _, rev = ref.partition(":")
-            if (case is None or case.case_id != target_id or str(case.draft_rev) != rev
+            if (not self._is_current(case, target_id, rev)
                     or case.pending_question != "downgrade_confirm" or not case.pending_downgrade
                     or choice not in {"yes", "no"}):
                 return self._stale(user, case, reply)
@@ -1502,20 +1781,25 @@ class Agent1:
             return self._finish(user, new, reply)
         if key == "reuse_contact":
             parts = value.split(":")
-            if (len(parts) != 4 or parts[0] not in {"yes", "no"} or case is None
-                    or case.case_id != parts[1] or case.reuse_contact_source != parts[2]
-                    or str(case.draft_rev) != parts[3] or case.pending_question != "reuse_contact"):
+            # reuse_contact=<yes|no>:<case_id>:<source case>:<draft_rev>
+            if (len(parts) != 4 or parts[0] not in {"yes", "no"} or not self._is_current(case, parts[1], parts[3])
+                    or case.reuse_contact_source != parts[2] or case.pending_question != "reuse_contact"):
                 return self._stale(user, case, reply)
             self._reuse_contact(case, parts[0] == "yes", reply)
             return self._finish(user, case, reply)
         return self._stale(user, case, reply)
+
+    @staticmethod
+    def _is_current(case: Case | None, case_id: str, rev: str) -> bool:
+        """A button made for this case at its current draft revision (an older button is stale)."""
+        return case is not None and case.case_id == case_id and str(case.draft_rev) == rev
 
     def _stale(self, user, case: Case | None, reply: Reply) -> TurnOutput:
         """A button from an older message or for another case: say so and change nothing."""
         reply.add(self.t["stale_button"])
         return self._finish(user, case, reply)
 
-    def _reuse_contact(self, case: Case, reuse: bool, reply: Reply) -> bool:
+    def _reuse_contact(self, case: Case, reuse: bool, reply: Reply) -> None:
         """คัดลอกชื่อ นามสกุล เบอร์ จาก Personal DB ของเคสก่อนหน้าโดยตรง ไม่ผ่าน LLM"""
         case.pending_question = None
         case.reuse_contact_asked = True
@@ -1529,7 +1813,7 @@ class Agent1:
             reply.add(self.t["stale_button"])
             if not self._offer_reuse_contact(case, reply):
                 self._continue(case, reply)
-            return True
+            return
         if previous:
             case.personal.first_name = previous.personal.first_name
             case.personal.last_name = previous.personal.last_name
@@ -1537,7 +1821,6 @@ class Agent1:
             self._data_changed(case)
             reply.add(self.t["contact_received"])
         self._continue(case, reply)
-        return True
 
     def _offer_reuse_contact(self, case: Case, reply: Reply) -> bool:
         if case.reuse_contact_asked or any((case.personal.first_name, case.personal.last_name, case.personal.phone_number)):
@@ -1600,6 +1883,7 @@ class Agent1:
         def due_now(case) -> bool:
             return (case is not None and case.is_draft_open and not case.reminder_sent
                     and case.intake_status != IntakeStatus.CONFIRMED
+                    and not self._can_pause_intake(case)
                     and now - parse_time(case.last_user_at) >= DRAFT_REMINDER_AFTER)
         due = []
         for candidate in self.store.all_active_cases():
@@ -1635,7 +1919,7 @@ class Agent1:
 
     # ------------------------------------------------------------------
 
-    def _finish(self, user, case: Case | None, reply: Reply) -> TurnOutput:
+    def _finish(self, user, case: Case | None, reply: Reply, *, risk_resolution: dict | None = None) -> TurnOutput:
         if case is not None:
             refresh_slots(case)
             if case.pending_question == SlotName.PROBLEM.value and reply.parts:
@@ -1647,7 +1931,10 @@ class Agent1:
                 answer.question = filter_text(_mask_personal(case, answer.question)).text[:240]
                 answer.answer = filter_text(_mask_personal(case, answer.answer)).text[:600]
             case.conversation_context.last_support = filter_text(case.conversation_context.last_support).text[:600]
-            self.store.save_case(case)
+            if risk_resolution is None:
+                self.store.save_case(case)
+            else:
+                self.store.save_risk_confirmation(case, risk_resolution)
         self.store.save_user(user)
         out = self._output(reply, case, user)
         self.store.add_raw(user["user_ref"], case.case_id if case else None, "out", "text", out.output_text)

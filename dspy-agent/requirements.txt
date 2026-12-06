@@ -1,5 +1,4 @@
 # Pinned to the versions the test suite and the 2026-12-05 live check ran on.
-# requirements.lock adds every transitive dependency with hashes; regenerate it after a change here.
 fastapi==0.165.1
 uvicorn[standard]==0.55.0
 dspy-ai==3.5.0
