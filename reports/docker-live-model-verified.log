@@ -1,5 +1,0 @@
-{"input": "ติดอยู่ในบ้าน ออกไม่ได้ น้ำกำลังสูงขึ้น ต้องการเรือ", "expected": "H1", "actual": "H1", "pass": true, "errors": [], "raw_evidence": {}, "evidence": {"trapped": "ติดอยู่ในบ้าน ออกไม่ได้ น้ำกำลังสูงขึ้น ต้องการเรือ", "water_rising": "ติดอยู่ในบ้าน ออกไม่ได้ น้ำกำลังสูงขึ้น ต้องการเรือ"}}
-{"input": "พ่อหมดสติ หายใจไม่ออก ขอความช่วยเหลือ", "expected": "C1", "actual": "C1", "pass": true, "errors": [], "raw_evidence": {}, "evidence": {"life_threat": "พ่อหมดสติ หายใจไม่ออก ขอความช่วยเหลือ"}}
-{"input": "ขาดอาหารและน้ำดื่ม ต้องการความช่วยเหลือ", "expected": "M1", "actual": "M1", "pass": true, "errors": [], "raw_evidence": {}, "evidence": {"basic_needs_unmet": "ขาดอาหารและน้ำดื่ม ต้องการความช่วยเหลือ"}}
-{"input": "ทุกคนอยู่ในจุดที่น้ำไม่ถึง ไม่ต้องการความช่วยเหลือ", "expected": "L1", "actual": "L1", "pass": true, "errors": [], "raw_evidence": {}, "evidence": {"in_safe_place": "ทุกคนอยู่ในจุดที่น้ำไม่ถึง ไม่ต้องการความช่วยเหลือ", "needs_answer": "ไม่ต้องการความช่วยเหลือ"}}
-RESULT 4 / 4
