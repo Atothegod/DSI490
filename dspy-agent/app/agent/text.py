@@ -616,6 +616,30 @@ class _TextMixin:
         previous_complete = case.context_complete
         prior_problem = case.problem_text
         mentioned = re.search(r"(?:คุณ)?(พ่อ|แม่|ตา|ยาย|ปู่|ย่า|ลูก)(?=ล้ม|มีแผล|มีไข้|เจ็บ|ป่วย|ไม่สบาย|บวม)", f.text)
+        self._record_context_answer(case, ex, f, mentioned)
+        def snapshot():  # what makes this turn a change to the draft
+            return (case.incident.model_dump(), case.personal.model_dump(), case.context_complete,
+                    case.pending_people_confirmation, case.context_subject, case.help_status,
+                    case.priority_facts.model_dump(), dict(case.risk_fact_evidence))
+        before = snapshot()
+        self._merge_contact(case, f)
+        self._merge_problem_and_help(case, ex, f, prior_problem)
+        self._merge_context_state(case, ex, mentioned)
+        self._apply_person_replacement(case, ex, f, prior_problem)
+        total, adding = self._read_people_turn(case, ex, f)
+        self._apply_people(case, ex, total, adding)
+        self._record_turn(case, ex, f)
+        self._merge_risk(case, ex, f, risk_question)
+        self._complete_flood_context(case, ex, risk_turn, previous_complete)
+
+        ctx = case.conversation_context
+        ctx.turns.append(ConversationTurn(role="user", text=f.text[:600]))
+        ctx.turns = ctx.turns[-8:]
+        if snapshot() != before:
+            self._data_changed(case)
+
+    def _record_context_answer(self, case, ex, f, mentioned) -> None:
+        """Keep the user's answer to the context question, with who it was about."""
         count_only = proposed_people(f.text) is not None or explicit_count_list(f.text) is not None
         if (case.pending_question == "problem" and case.context_question and not count_only
                 and not replaced_person(f.text) and MessageIntent.QUESTION not in ex.intents
@@ -623,11 +647,9 @@ class _TextMixin:
             case.conversation_context.answers.append(ContextAnswer(question=case.context_question[:240], answer=f.text[:600],
                 subject=mentioned[1] if mentioned else case.context_subject))
             case.conversation_context.answers = case.conversation_context.answers[-12:]
-        def snapshot():  # what makes this turn a change to the draft
-            return (case.incident.model_dump(), case.personal.model_dump(), case.context_complete,
-                    case.pending_people_confirmation, case.context_subject, case.help_status,
-                    case.priority_facts.model_dump(), dict(case.risk_fact_evidence))
-        before = snapshot()
+
+    def _merge_contact(self, case, f) -> None:
+        """Phone, names, masked address and the place kept for a location answer."""
         p = case.personal
         if f.phones and (not p.phone_number or case.pending_question == SlotName.PHONE_NUMBER.value):
             p.phone_number = f.phones[0]
@@ -639,6 +661,8 @@ class _TextMixin:
         if case.pending_question == SlotName.LOCATION.value:
             self._keep_place(case, f.text)
 
+    def _merge_problem_and_help(self, case, ex, f, prior_problem) -> None:
+        """Record the incident text and the help asked for."""
         # DB เก็บข้อความต้นฉบับ (evidence) ส่วนฉบับเรียบเรียงจาก LLM ใช้แสดงผล
         if ex.problem:
             case.incident.problem = append_raw(case.incident.problem, ex.problem_evidence)
@@ -656,6 +680,9 @@ class _TextMixin:
             case.incident.problem = append_raw(case.incident.problem, f.text)
             if not ex.problem:
                 case.problem_display = append_raw(prior_problem, "ความช่วยเหลือที่ต้องการ: " + f.text)
+
+    def _merge_context_state(self, case, ex, mentioned) -> None:
+        """Whether the context is complete, the next context question, and who it is about."""
         if ex.problem or ex.context_question or ex.context_missing:
             case.context_complete = bool(ex.context_complete and case.incident.problem
                                          and not ex.context_question and not ex.context_missing
@@ -667,6 +694,9 @@ class _TextMixin:
             case.context_question = None
         if mentioned:
             case.context_subject = mentioned[1]
+
+    def _apply_person_replacement(self, case, ex, f, prior_problem) -> None:
+        """"ไม่ใช่แม่ แต่เป็นยาย": swap the person in the draft, answers and quotes."""
         replacement = replaced_person(f.text)
         if replacement:
             old, new = replacement
@@ -692,6 +722,9 @@ class _TextMixin:
                 case.context_question = None
             case.pending_people_confirmation = None
             case.pending_people_label = None
+
+    def _read_people_turn(self, case, ex, f) -> tuple[int | None, bool]:
+        """Read people counts from the message: a repeat or proposal waits for confirmation. Returns (total, adding)."""
         total = reported_total(f.text)
         proposal = proposed_people(f.text)
         adding = is_people_addition(f.text)
@@ -721,6 +754,10 @@ class _TextMixin:
         elif ex.affected_people.has_anyone():
             case.pending_people_confirmation = None
             case.pending_people_label = None
+        return total, adding
+
+    def _apply_people(self, case, ex, total, adding) -> None:
+        """Write the stated total, or the model's counts, into the case."""
         if total is not None and sum(getattr(ex.affected_people, group) or 0 for group in AFFECTED_GROUPS) == total:
             case.incident.affected_people = AffectedPeople()
             total = None  # Preserve an explicit breakdown that accounts for the whole total.
@@ -743,6 +780,9 @@ class _TextMixin:
                 if (value := getattr(ex.affected_people, group)) is not None:
                     previous = getattr(case.incident.affected_people, group) or 0
                     setattr(case.incident.affected_people, group, previous + value if adding else value)
+
+    def _record_turn(self, case, ex, f) -> None:
+        """Drop a context question the user has answered, and keep the turn in the running summary."""
         if case.context_question and self._question_answered(case, case.context_question):
             case.context_question = None
             case.context_complete = False
@@ -751,6 +791,8 @@ class _TextMixin:
         recent = [*filter(None, case.conversation_summary.split("\n")), f.text[:200]]
         case.conversation_summary = "\n".join(recent[-SUMMARY_MESSAGES:])
 
+    def _merge_risk(self, case, ex, f, risk_question) -> None:
+        """Accumulate risk facts, audit rule-fired ones, and re-evaluate the level."""
         # Priority รายเคส (ข้อ 7.1): สะสมข้อเท็จจริงแล้วประเมินด้วยโค้ดทุกครั้งที่ข้อความเปลี่ยน draft
         case.priority_facts, case.risk_fact_evidence, held = merge_facts_with_holds(
             case.priority_facts, case.risk_fact_evidence, ex, f.text, risk_question)
@@ -762,6 +804,9 @@ class _TextMixin:
                     "fact": name, "value": getattr(case.priority_facts, name), "evidence": quote,
                     "ruleset_version": RULESET_VERSION})
         self._refresh_priority(case)
+
+    def _complete_flood_context(self, case, ex, risk_turn, previous_complete) -> None:
+        """A plain flood report with the help asked for already has enough context."""
         # Non-medical flood intake already has sufficient meaning when the
         # incident, current situation and requested help are evidenced. Counts,
         # coordinates and time-of-onset are not prerequisites for problem context.
@@ -773,9 +818,3 @@ class _TextMixin:
             case.context_question = None
         if risk_turn:
             case.context_complete = previous_complete
-
-        ctx = case.conversation_context
-        ctx.turns.append(ConversationTurn(role="user", text=f.text[:600]))
-        ctx.turns = ctx.turns[-8:]
-        if snapshot() != before:
-            self._data_changed(case)
