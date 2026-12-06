@@ -1,6 +1,6 @@
 from __future__ import annotations
 
-from ._common import (  # noqa: F401
+from ._common import (
     ADVICE_WORDS,
     AFFECTED_GROUPS,
     AFFECTED_LABELS_TH,
@@ -211,7 +211,7 @@ class _TextMixin:
         return None
 
     def _answer_unable(self, user, case, f, reply, unable_slot, inability) -> TurnOutput | None:
-        """"I cannot give this" for the contact item being asked: mark it unable and go on."""
+        """Answer “I cannot give this” for the contact item being asked: mark it unable and go on."""
         if inability and (_says(f.text, f"{_UNABLE_ALONE}|{inability}")
                           or (unable_slot == SlotName.LOCATION and not f.phones and not mentions_risk(f.text)
                               and not is_medical_or_distress(f.text) and _only_cannot_pin(f.text, inability))):
@@ -242,15 +242,14 @@ class _TextMixin:
                 # proposal stands, and one more person is added once the group is known.
                 case.incident.affected_people = case.pending_people_confirmation
                 case.slots[SlotName.AFFECTED_PEOPLE].evidence = "user_confirmed"
-                case.pending_people_confirmation = None
-                case.pending_people_label = None
+                self._clear_people_confirmation(case)
             case.last_user_at = now_bkk()
             self._ask_people_group(case, reply, added)
             return self._finish(user, case, reply)
         return None
 
     def _ask_total_first(self, user, case, f, reply, with_reporter, needs_total) -> TurnOutput | None:
-        """"มีคนอยู่ด้วย N คน" alone: ask whether the count includes the reporter."""
+        """“มีคนอยู่ด้วย N คน” alone: ask whether the count includes the reporter."""
         if (case and needs_total and with_reporter.start() == 0
                 and re.fullmatch(r"\s*(?:ครับ|ค่ะ|คะ)?\s*", f.text[with_reporter.end():])
                 and not self._can_pause_intake(case)):
@@ -361,8 +360,7 @@ class _TextMixin:
             for group, quote in list(ex.affected_people_evidence.items()):
                 at = f.text.find(quote)
                 if at < 0 or (at < with_reporter.end() and at + len(quote) > with_reporter.start()):
-                    setattr(ex.affected_people, group, None)
-                    del ex.affected_people_evidence[group]
+                    self._drop_people_count(ex, group)
             if needs_total:
                 # Keep the reporter's exact wording until they clarify whom the count includes.
                 # A paraphrase can turn "มีคนอยู่ด้วย 3 คน" into an unsupported total.
@@ -375,9 +373,13 @@ class _TextMixin:
             _, end = mixed_addition
             for group, quote in list(ex.affected_people_evidence.items()):
                 if f.text.find(quote) < end:
-                    setattr(ex.affected_people, group, None)
-                    del ex.affected_people_evidence[group]
+                    self._drop_people_count(ex, group)
         return mixed_addition
+
+    @staticmethod
+    def _drop_people_count(ex: Extraction, group: str) -> None:
+        setattr(ex.affected_people, group, None)
+        del ex.affected_people_evidence[group]
 
     def _pick_case(self, user, case, ex, f, message_id, reply, selected) -> tuple[Case | None, TurnOutput | None]:
         """Which case this message belongs to: ask, confirm a new one, open one, or answer with no case. Returns (case, output)."""
@@ -419,8 +421,9 @@ class _TextMixin:
             case.hotlines_given = True
         if ex.case_intent == CaseIntent.RELOCATE:
             case.expect_relocation = True
-        previous_people = case.incident.affected_people.model_copy() if is_people_addition(f.text) else None
-        self._merge(case, ex, f)
+        adding = is_people_addition(f.text)
+        previous_people = case.incident.affected_people.model_copy() if adding else None
+        self._merge(case, ex, f, adding)
         if mixed_addition and case.pending_people_confirmation is None:
             case.pending_people_label = str(mixed_addition[0])
         return previous_people
@@ -528,6 +531,11 @@ class _TextMixin:
                                           data=f"people_group={g}:{ref}") for g in AFFECTED_GROUPS]
 
     @staticmethod
+    def _clear_people_confirmation(case: Case) -> None:
+        case.pending_people_confirmation = None
+        case.pending_people_label = None
+
+    @staticmethod
     def _keep_place(case: Case, filtered: str) -> None:
         """Keep a landmark or typed address in the problem text. It never fills the pin."""
         if not _PLACE.search(filtered):
@@ -610,7 +618,7 @@ class _TextMixin:
     # Merge Draft
     # ------------------------------------------------------------------
 
-    def _merge(self, case: Case, ex: Extraction, f: FilterResult) -> None:
+    def _merge(self, case: Case, ex: Extraction, f: FilterResult, adding: bool) -> None:
         risk_turn = (case.pending_question or "").startswith("assessment:")
         risk_question = self._risk_question(case)
         previous_complete = case.context_complete
@@ -626,7 +634,7 @@ class _TextMixin:
         self._merge_problem_and_help(case, ex, f, prior_problem)
         self._merge_context_state(case, ex, mentioned)
         self._apply_person_replacement(case, ex, f, prior_problem)
-        total, adding = self._read_people_turn(case, ex, f)
+        total = self._read_people_turn(case, ex, f, adding)
         self._apply_people(case, ex, total, adding)
         self._record_turn(case, ex, f)
         self._merge_risk(case, ex, f, risk_question)
@@ -696,7 +704,7 @@ class _TextMixin:
             case.context_subject = mentioned[1]
 
     def _apply_person_replacement(self, case, ex, f, prior_problem) -> None:
-        """"ไม่ใช่แม่ แต่เป็นยาย": swap the person in the draft, answers and quotes."""
+        """“ไม่ใช่แม่ แต่เป็นยาย”: swap the person in the draft, answers and quotes."""
         replacement = replaced_person(f.text)
         if replacement:
             old, new = replacement
@@ -720,14 +728,12 @@ class _TextMixin:
             case.context_complete = False
             if not ex.context_question:
                 case.context_question = None
-            case.pending_people_confirmation = None
-            case.pending_people_label = None
+            self._clear_people_confirmation(case)
 
-    def _read_people_turn(self, case, ex, f) -> tuple[int | None, bool]:
-        """Read people counts from the message: a repeat or proposal waits for confirmation. Returns (total, adding)."""
+    def _read_people_turn(self, case, ex, f, adding) -> int | None:
+        """Read people counts from the message: a repeat or proposal waits for confirmation. Returns the stated total, if any."""
         total = reported_total(f.text)
         proposal = proposed_people(f.text)
-        adding = is_people_addition(f.text)
         added = (proposal if proposal and adding else
                  {g: v for g in AFFECTED_GROUPS if (v := getattr(ex.affected_people, g)) is not None} if adding else None)
         if added and added == case.last_people_added and total is None:
@@ -752,9 +758,8 @@ class _TextMixin:
             case.pending_people_confirmation = AffectedPeople(**proposal)
             case.pending_people_label = f.text[:80]
         elif ex.affected_people.has_anyone():
-            case.pending_people_confirmation = None
-            case.pending_people_label = None
-        return total, adding
+            self._clear_people_confirmation(case)
+        return total
 
     def _apply_people(self, case, ex, total, adding) -> None:
         """Write the stated total, or the model's counts, into the case."""
@@ -773,8 +778,7 @@ class _TextMixin:
                 case.incident.affected_people = people
             else:
                 case.incident.affected_people = AffectedPeople(other=total)
-            case.pending_people_confirmation = None
-            case.pending_people_label = None
+            self._clear_people_confirmation(case)
         if total is None:
             for group in AFFECTED_GROUPS:
                 if (value := getattr(ex.affected_people, group)) is not None:
