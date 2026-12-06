@@ -191,7 +191,8 @@ class _PostbackMixin:
         """Confirm the summary, or go back to edit it."""
         case_id, _, rev = value.partition(":")
         target = self.store.load_case(case_id)
-        if (target is None or target.user_ref != user["user_ref"] or target.intake_status != IntakeStatus.AWAITING_CONFIRMATION
+        if (target is None or target.user_ref != user["user_ref"]
+                or target.intake_status != IntakeStatus.AWAITING_CONFIRMATION
                 or str(target.draft_rev) != rev or not all_slots_satisfied(target)):
             return self._stale(user, case, reply)
         user["current_case_id"] = target.case_id
@@ -263,7 +264,8 @@ class _PostbackMixin:
         previous = self.store.load_case(case.reuse_contact_source) if reuse and case.reuse_contact_source else None
         if reuse and (previous is None or previous.user_ref != case.user_ref
                       or previous.draft_rev != case.reuse_contact_source_rev
-                      or not all((previous.personal.first_name, previous.personal.last_name, previous.personal.phone_number))):
+                      or not all((previous.personal.first_name, previous.personal.last_name,
+                                  previous.personal.phone_number))):
             case.reuse_contact_asked = False
             case.reuse_contact_source = None
             case.reuse_contact_source_rev = None
@@ -280,7 +282,8 @@ class _PostbackMixin:
         self._continue(case, reply)
 
     def _offer_reuse_contact(self, case: Case, reply: Reply) -> bool:
-        if case.reuse_contact_asked or any((case.personal.first_name, case.personal.last_name, case.personal.phone_number)):
+        if case.reuse_contact_asked or any((case.personal.first_name, case.personal.last_name,
+                                            case.personal.phone_number)):
             return False
         previous = self.store.previous_contact_case(case.user_ref, case.case_id)
         if previous is None:
