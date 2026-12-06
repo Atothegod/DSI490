@@ -93,6 +93,39 @@ class _IntakeMixin:
             return
         note_unanswered(case)
         help_askable = self._note_help_unanswered(case)
+        if self._ask_pin_if_critical(case, reply):
+            return
+        if self._ask_help_choice(case, reply, help_askable):
+            return
+        if self._probe_risk(case, reply):
+            return
+        if self._is_critical(case) and case.pending_people_confirmation is not None:
+            self._ask_people_confirmation(case, reply)
+            return
+        if self._ask_context_question(case, reply):
+            return
+        if not self._is_critical(case) and not case.hotlines_given:
+            # Owner 2026-12-05 18:10: other levels get the numbers once, after the symptom questions.
+            self._brief_channels(case, reply, "emergency_after")
+        if case.pending_people_confirmation is not None:
+            self._ask_people_confirmation(case, reply)
+            return
+        if case.pending_people_label and case.pending_people_label.isdecimal():
+            self._ask_people_group(case, reply, int(case.pending_people_label))
+            return
+        if self._hold_consultation(case, reply):
+            return
+        if all_slots_satisfied(case):
+            self._ask_to_confirm(case, reply)
+            return
+        if self._offer_reuse_contact(case, reply):
+            return
+        if self._ask_next_slot(case, reply, resumed=resumed, count_unclear=count_unclear):
+            return
+        self._say_nothing_to_ask(case, reply)
+
+    def _ask_pin_if_critical(self, case, reply) -> bool:
+        """Critical: announce the emergency numbers once, and ask for the pin first."""
         if self._is_critical(case) and not case.emergency_notified:
             case.emergency_notified = True  # became Critical outside a text turn, e.g. a button
             self._brief_channels(case, reply, "emergency_now")
@@ -101,7 +134,11 @@ class _IntakeMixin:
             case.consultation_active = False
             if case.personal.location is None and askable(case, SlotName.LOCATION):
                 self._ask_slot(case, reply, SlotName.LOCATION)
-                return
+                return True
+        return False
+
+    def _ask_help_choice(self, case, reply, help_askable) -> bool:
+        """Ask what help the user needs, with buttons, once the incident is known."""
         if case.incident.problem and case.help_status == "missing" and help_askable:
             case.pending_question = "requested_help"
             case.intake_status = IntakeStatus.COLLECTING
@@ -111,12 +148,11 @@ class _IntakeMixin:
             ref = f"{case.case_id}:{case.draft_rev}"
             reply.quick_replies = [QuickReply(label=label, data=f"request_help={key}:{ref}") for key,label in (
                 ("food", "อาหารและน้ำดื่ม"), ("boat", "เรือช่วยอพยพ"), ("consult", "ปรึกษาเบื้องต้น"), ("unsure", "ยังไม่แน่ใจ"))]
-            return
-        if self._probe_risk(case, reply):
-            return
-        if self._is_critical(case) and case.pending_people_confirmation is not None:
-            self._ask_people_confirmation(case, reply)
-            return
+            return True
+        return False
+
+    def _ask_context_question(self, case, reply) -> bool:
+        """Ask the next question about the problem; true when one was asked."""
         # Complete the meaning of problem before asking contact/location slots,
         # with a cap and never the same question twice. When out of questions,
         # pause the detail (not marked complete) and collect the other slots.
@@ -132,40 +168,38 @@ class _IntakeMixin:
                 asked = case.conversation_context.asked_questions
                 asked.append(question[:240])
                 case.conversation_context.asked_questions = asked[-8:]
-                return
+                return True
             case.context_question = None
             if not case.context_paused:
                 case.context_paused = True
                 reply.add(self.t["context_paused"])
-        if not self._is_critical(case) and not case.hotlines_given:
-            # Owner 2026-12-05 18:10: other levels get the numbers once, after the symptom questions.
-            self._brief_channels(case, reply, "emergency_after")
-        if case.pending_people_confirmation is not None:
-            self._ask_people_confirmation(case, reply)
-            return
-        if case.pending_people_label and case.pending_people_label.isdecimal():
-            self._ask_people_group(case, reply, int(case.pending_people_label))
-            return
+        return False
+
+    def _hold_consultation(self, case, reply) -> bool:
+        """Consultation mode: answer first, and offer to prepare the hand-over."""
         if case.consultation_active:
             case.pending_question = "consultation"
             if not reply.parts:
                 reply.add(self.t["support_ack"])
             reply.quick_replies = [QuickReply(label="เตรียมข้อมูลส่งต่อ", data=f"intake={case.case_id}")]
+            return True
+        return False
+
+    def _ask_to_confirm(self, case, reply) -> None:
+        """Every slot is satisfied: ask for the level assessment, or for confirmation of the summary."""
+        if case.priority.rule_id == "P1":
+            self._ask_assessment(case, reply)
             return
-        if all_slots_satisfied(case):
-            if case.priority.rule_id == "P1":
-                self._ask_assessment(case, reply)
-                return
-            if case.intake_status == IntakeStatus.AWAITING_CONFIRMATION:
-                reply.add(self.t["awaiting_confirmation_reminder"])
-            else:
-                case.intake_status = IntakeStatus.AWAITING_CONFIRMATION
-                reply.add(summary_text(case))
-            case.pending_question = None
-            reply.quick_replies = self._confirm_buttons(case)
-            return
-        if self._offer_reuse_contact(case, reply):
-            return
+        if case.intake_status == IntakeStatus.AWAITING_CONFIRMATION:
+            reply.add(self.t["awaiting_confirmation_reminder"])
+        else:
+            case.intake_status = IntakeStatus.AWAITING_CONFIRMATION
+            reply.add(summary_text(case))
+        case.pending_question = None
+        reply.quick_replies = self._confirm_buttons(case)
+
+    def _ask_next_slot(self, case, reply, resumed, count_unclear) -> bool:
+        """Ask the next missing slot; false when nothing can be asked."""
         slot = (SlotName.AFFECTED_PEOPLE if count_unclear and askable(case, SlotName.AFFECTED_PEOPLE)
                 else next_slot(case))
         if slot == SlotName.PROBLEM:
@@ -173,7 +207,11 @@ class _IntakeMixin:
             slot = next((s for s in missing_slots(case) if s != SlotName.PROBLEM and askable(case, s)), None)
         if slot is not None:
             self._ask_slot(case, reply, slot, resumed=resumed, count_unclear=count_unclear)
-            return
+            return True
+        return False
+
+    def _say_nothing_to_ask(self, case, reply) -> None:
+        """Nothing to ask now: say what is missing once, and never re-ask on its own."""
         # Nothing to ask now: every missing item was declined by the user or is paused
         # until new information arrives. Say what is missing once; never re-ask on its own.
         case.pending_question = None
