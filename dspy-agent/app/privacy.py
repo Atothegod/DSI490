@@ -9,6 +9,7 @@ Privacy Filter (หัวข้อ 7) — ตรวจและแยก PII ก
 
 from __future__ import annotations
 
+import logging
 import re
 import unicodedata
 from dataclasses import dataclass, field
@@ -148,7 +149,9 @@ PLACE_NAME_STOP = re.compile(
     r"|ยาย|ตา(?!ล)|ปู่|ย่า|แม่|พ่อ|ลูก|พี่|น้อง|หลาน|สามี|ภรรยา|เพื่อน|ป้า|ลุง|แฟน|ครอบครัว"
     r"|ไข้|แผล|สบาย|หายใจ|สติ|ชัก|ปวด|ท้อง|รถ|ทาง|ลิฟต์|สัญญาณ|โทร|ทำ|เป็น|ก็|ให้|ว่า|ไป|มา"
     r"|ล้น|ไหล|แรง|เชี่ยว|แตก|ทะลัก|เอ่อ|ซึม|ปิด|เปิด|ล้อม|ตัด|เต็ม|ขาด|ลอย|จมน้ำ|พัด")
-_PLACE_TOKEN = re.compile(r"\[PLACE(\d+)\]")
+# The model may write a token a little differently ("[PLACE 1]", "[place1]", "[ PLACE1 ]").
+_PLACE_TOKEN = re.compile(r"\[\s*PLACE\s*_?\s*(\d+)\s*\]", re.IGNORECASE)
+log = logging.getLogger("agent1")
 
 
 class PlaceMasker:
@@ -158,7 +161,7 @@ class PlaceMasker:
         self.names: list[str] = []
 
     def place_names(self, text: str):
-        """(start, end, name) of each maskable landmark name in text."""
+        """(landmark start, name start, name end, name) of each maskable landmark in text."""
         for m in _PLACE_NAME_RE.finditer(text):
             name = m["name"]
             cut = PLACE_NAME_STOP.search(name)
@@ -166,13 +169,13 @@ class PlaceMasker:
                 continue  # a separate word that may carry the situation ("ใกล้วัด ยายติดอยู่")
             name = name[:cut.start()] if cut else name
             if len(name) >= 2:
-                yield m.start("name"), m.start("name") + len(name), name
+                yield m.start(), m.start("name"), m.start("name") + len(name), name
 
     def mask(self, text: str | None) -> str | None:
         if not text:
             return text
         out, last = [], 0
-        for start, end, name in self.place_names(text):
+        for _, start, end, name in self.place_names(text):
             if name not in self.names:
                 self.names.append(name)
             out += [text[last:start], f"[PLACE{self.names.index(name) + 1}]"]
@@ -180,9 +183,22 @@ class PlaceMasker:
         return "".join(out) + text[last:]
 
     def restore(self, text):
-        if type(text) is not str or not self.names:
+        """The real names back in place of the tokens. A token for no masked name (one the
+        model made up) is removed, never shown to the user; a warning names only the token."""
+        if type(text) is not str:
             return text
-        return _PLACE_TOKEN.sub(lambda m: self.names[int(m[1]) - 1] if 0 < int(m[1]) <= len(self.names) else m[0], text)
+
+        def name(m: re.Match) -> str:
+            index = int(m[1])
+            if 0 < index <= len(self.names):
+                return self.names[index - 1]
+            log.warning("model output had an unknown place token: %s", m[0])
+            return ""
+        return _PLACE_TOKEN.sub(name, text)
+
+    def landmarks(self, text: str | None) -> list[str]:
+        """Each maskable landmark as typed, with its kind ("ใกล้วัดสุทธิ")."""
+        return [text[lead:end] for lead, _, end, _ in self.place_names(text)] if text else []
 
     def restore_model(self, model):
         """A copy of a pydantic model with every string, list and dict value restored."""
@@ -194,7 +210,5 @@ class PlaceMasker:
             if isinstance(v, dict):
                 return {k: value(x) for k, x in v.items()}
             return v
-        if not self.names:
-            return model
         return model.model_copy(update={k: value(getattr(model, k)) for k in type(model).model_fields
                                         if isinstance(getattr(model, k), (str, list, dict))})

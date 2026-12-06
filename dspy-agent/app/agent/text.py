@@ -47,6 +47,7 @@ from ._common import (  # noqa: F401
     _only_cannot_pin,
     _safe_question,
     _says,
+    _with_landmarks,
     active_seizure,
     added_people_unknown,
     append_raw,
@@ -543,7 +544,7 @@ class _TextMixin:
         # DB เก็บข้อความต้นฉบับ (evidence) ส่วนฉบับเรียบเรียงจาก LLM ใช้แสดงผล
         if ex.problem:
             case.incident.problem = append_raw(case.incident.problem, ex.problem_evidence)
-            case.problem_display = ex.problem
+            case.problem_display = _with_landmarks(ex.problem, case.incident.problem)
         answering_help = case.pending_question == "requested_help"
         help_status = requested_help_from_text(f.text, answering=answering_help)
         help_evidence = f.text

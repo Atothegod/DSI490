@@ -192,3 +192,90 @@ def test_a_question_written_with_a_placeholder_is_asked_with_the_real_name():
     assert "[PLACE" not in out.output_text
     assert all("[PLACE" not in q for q in case.conversation_context.asked_questions)
     assert "[PLACE" not in (case.context_question or "") and "[PLACE" not in case.problem_text
+
+
+# A placeholder the model writes a little differently still becomes the real name (owner
+# 2026-12-06: "token ที่เพี้ยนให้คืนเป็นชื่อจริง ไม่ใช่ตัดทิ้ง").
+@pytest.mark.parametrize("token", ["[PLACE1]", "[PLACE 1]", "[place1]", "[ PLACE1 ]", "[Place_1]", "[PLACE_1]"])
+def test_a_garbled_placeholder_is_restored_to_the_real_name(token):
+    from app.schemas import Extraction, MessageIntent
+
+    m = PlaceMasker()
+    m.mask("ใกล้วัดสุทธิ")
+    assert m.restore(f"ติดอยู่ใกล้วัด{token}") == "ติดอยู่ใกล้วัดสุทธิ"
+    restored = m.restore_model(Extraction(intents=[MessageIntent.INCIDENT], problem=f"ใกล้วัด{token} ไฟดับ"))
+    assert restored.problem == "ใกล้วัดสุทธิ ไฟดับ"
+    assert restored.intents == [MessageIntent.INCIDENT]
+
+
+@pytest.mark.parametrize("token", ["[PLACE 1]", "[place1]", "[ PLACE1 ]"])
+def test_a_garbled_placeholder_in_a_reply_reaches_the_user_as_the_real_name(token):
+    from app.response import Composed
+
+    a, _ = waiting_for_pin()
+    a.generate = lambda text, **kw: Composed(f"ถ้าอยู่ใกล้วัด{token} ให้ขึ้นที่สูงไว้ก่อนค่ะ", [], False)
+    out, _ = send(a, "ส่งหมุดไม่ได้ ใกล้วัดสุทธิ น้ำขึ้นเร็วมาก ควรทำยังไง")
+    assert "ถ้าอยู่ใกล้วัดสุทธิ ให้ขึ้นที่สูงไว้ก่อนค่ะ" in out.output_text
+    assert "[" not in out.output_text
+
+
+# A placeholder for no place the user typed is removed and logged, never shown.
+def test_an_unknown_placeholder_is_removed_and_logged(caplog):
+    m = PlaceMasker()
+    m.mask("ใกล้วัดสุทธิ")
+    with caplog.at_level("WARNING", logger="agent1"):
+        assert m.restore("ใกล้วัด[PLACE1] และตลาด[PLACE3]") == "ใกล้วัดสุทธิ และตลาด"
+    assert any("unknown place token" in r.getMessage() for r in caplog.records)
+
+    empty = PlaceMasker()
+    with caplog.at_level("WARNING", logger="agent1"):
+        assert empty.restore("ใกล้วัด[place 2]") == "ใกล้วัด"
+
+
+def test_an_unknown_placeholder_never_reaches_the_user_or_the_officer():
+    from app.case import summary_text, version_snapshot
+    from app.schemas import Extraction, MessageIntent
+
+    a, _ = waiting_for_pin()
+    a.extract = lambda text, draft, pending, context: Extraction(
+        intents=[MessageIntent.INCIDENT], problem="น้ำท่วมใกล้วัด[PLACE1] และตลาด[PLACE7] ไฟดับ",
+        problem_evidence=text, context_question="ที่ตลาด[PLACE7] มีใครอยู่ด้วยบ้างคะ?")
+    out, case = send(a, "ส่งหมุดไม่ได้ ใกล้วัดสุทธิ ไฟดับ")
+    officer = json.dumps(version_snapshot(case), ensure_ascii=False)
+    for text in (out.output_text, case.problem_text, summary_text(case), officer):
+        assert "[PLACE" not in text and "PLACE7" not in text, text
+    assert "ใกล้วัดสุทธิ" in case.problem_text
+
+
+# If the model's summary drops a landmark the user typed, it is added back.
+def test_a_landmark_the_summary_drops_is_added_back():
+    from app.case import summary_text, version_snapshot
+    from app.schemas import Extraction, MessageIntent
+
+    a, _ = waiting_for_pin()
+    a.extract = lambda text, draft, pending, context: Extraction(
+        intents=[MessageIntent.INCIDENT], problem="น้ำท่วมบ้าน ไฟดับ", problem_evidence=text)
+    _, case = send(a, "ส่งหมุดไม่ได้ ใกล้วัดสุทธิ ไฟดับ")
+    officer = json.dumps(version_snapshot(case), ensure_ascii=False)
+    for text in (case.problem_text, summary_text(case), officer):
+        assert "ใกล้วัดสุทธิ" in text and "น้ำท่วมบ้าน ไฟดับ" in text, text
+
+
+def test_a_landmark_lost_with_an_unknown_placeholder_is_added_back():
+    from app.schemas import Extraction, MessageIntent
+
+    a, _ = waiting_for_pin()
+    a.extract = lambda text, draft, pending, context: Extraction(
+        intents=[MessageIntent.INCIDENT], problem="น้ำท่วมใกล้วัด[PLACE9] ไฟดับ", problem_evidence=text)
+    _, case = send(a, "ส่งหมุดไม่ได้ ใกล้วัดสุทธิ ไฟดับ")
+    assert "ใกล้วัดสุทธิ" in case.problem_text and "[PLACE" not in case.problem_text
+
+
+def test_a_summary_that_keeps_the_landmark_is_left_as_written():
+    from app.schemas import Extraction, MessageIntent
+
+    a, _ = waiting_for_pin()
+    a.extract = lambda text, draft, pending, context: Extraction(
+        intents=[MessageIntent.INCIDENT], problem="น้ำท่วมบ้านใกล้วัด[PLACE1] ไฟดับ", problem_evidence=text)
+    _, case = send(a, "ส่งหมุดไม่ได้ ใกล้วัดสุทธิ ไฟดับ")
+    assert case.problem_display == "น้ำท่วมบ้านใกล้วัดสุทธิ ไฟดับ"

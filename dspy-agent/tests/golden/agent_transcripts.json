@@ -29158,7 +29158,7 @@
        "other": 2,
        "pregnant_women": null
       },
-      "problem": "น้ำท่วมเหตุใหม่ ขอเรือ"
+      "problem": "น้ำท่วมเหตุใหม่ ขอเรือ จุดสังเกตที่ผู้แจ้งพิมพ์: ใกล้วัดสุทธิ"
      },
      "intake_status": "collecting",
      "last_intents": [
@@ -29203,7 +29203,7 @@
       "unsafe_to_evacuate": null,
       "water_rising": null
      },
-     "problem_display": "น้ำท่วมเหตุใหม่ ขอเรือ",
+     "problem_display": "น้ำท่วมเหตุใหม่ ขอเรือ จุดสังเกตที่ผู้แจ้งพิมพ์: ใกล้วัดสุทธิ",
      "reminder_sent": false,
      "reuse_contact_asked": false,
      "reuse_contact_source": null,
@@ -29310,7 +29310,7 @@
        "2",
        "None"
       ],
-      "conversation_context": "{\"current_subject\": null, \"current_problem\": \"น้ำท่วมเหตุใหม่ ขอเรือ\", \"risk_facts\": {\"life_threat\": null, \"trapped\": null, \"water_rising\": null, \"unsafe_to_evacuate\": null, \"cannot_self_evacuate\": null, \"in_safe_place\": null, \"basic_needs_unmet\": null, \"essential_medication_risk\": null, \"no_escape_route\": null, \"imminent_danger\": null, \"missing_in_danger\": null, \"missing_person\": null, \"unaccompanied_child\": null, \"needs_evacuation\": true}, \"requested_help\": {\"status\": \"known\", \"evidence\": \"ขอเรือ\"}, \"pending_question\": \"location\", \"answers\": [], \"asked_questions\": [\"ทางออกไปจุดปลอดภัยมีอันตรายไหมคะ เช่น กระแสน้ำแรง หรือไฟฟ้ารั่ว?\"], \"recent_turns\": [{\"role\": \"user\", \"text\": \"น้ำท่วมบ้าน ขอเรือ มีผู้ใหญ่ 2 คน\"}, {\"role\": \"user\", \"text\": \"ทางออกปลอดภัย\"}, {\"role\": \"user\", \"text\": \"ฝนตกต่อ\"}, {\"role\": \"user\", \"text\": \"น้ำท่วมเหตุใหม่ ขอเรือ\"}], \"history_summary\": \"ทางออกปลอดภัย\\nฝนตกต่อ\\nน้ำท่วมเหตุใหม่ ขอเรือ\"}",
+      "conversation_context": "{\"current_subject\": null, \"current_problem\": \"น้ำท่วมเหตุใหม่ ขอเรือ จุดสังเกตที่ผู้แจ้งพิมพ์: ใกล้วัด[PLACE1]\", \"risk_facts\": {\"life_threat\": null, \"trapped\": null, \"water_rising\": null, \"unsafe_to_evacuate\": null, \"cannot_self_evacuate\": null, \"in_safe_place\": null, \"basic_needs_unmet\": null, \"essential_medication_risk\": null, \"no_escape_route\": null, \"imminent_danger\": null, \"missing_in_danger\": null, \"missing_person\": null, \"unaccompanied_child\": null, \"needs_evacuation\": true}, \"requested_help\": {\"status\": \"known\", \"evidence\": \"ขอเรือ\"}, \"pending_question\": \"location\", \"answers\": [], \"asked_questions\": [\"ทางออกไปจุดปลอดภัยมีอันตรายไหมคะ เช่น กระแสน้ำแรง หรือไฟฟ้ารั่ว?\"], \"recent_turns\": [{\"role\": \"user\", \"text\": \"น้ำท่วมบ้าน ขอเรือ มีผู้ใหญ่ 2 คน\"}, {\"role\": \"user\", \"text\": \"ทางออกปลอดภัย\"}, {\"role\": \"user\", \"text\": \"ฝนตกต่อ\"}, {\"role\": \"user\", \"text\": \"น้ำท่วมเหตุใหม่ ขอเรือ\"}], \"history_summary\": \"ทางออกปลอดภัย\\nฝนตกต่อ\\nน้ำท่วมเหตุใหม่ ขอเรือ\"}",
       "docs": [],
       "need_empathy": false,
       "text": "น้ำท่วมเหตุใหม่ ขอเรือ",
@@ -29357,7 +29357,7 @@
     "case": "unchanged",
     "model_calls": [
      {
-      "context": "{\"current_subject\": null, \"current_problem\": \"น้ำท่วมเหตุใหม่ ขอเรือ\", \"risk_facts\": {\"life_threat\": null, \"trapped\": null, \"water_rising\": null, \"unsafe_to_evacuate\": null, \"cannot_self_evacuate\": null, \"in_safe_place\": null, \"basic_needs_unmet\": null, \"essential_medication_risk\": null, \"no_escape_route\": null, \"imminent_danger\": null, \"missing_in_danger\": null, \"missing_person\": null, \"unaccompanied_child\": null, \"needs_evacuation\": true}, \"requested_help\": {\"status\": \"known\", \"evidence\": \"ขอเรือ\"}, \"pending_question\": \"location\", \"answers\": [], \"asked_questions\": [\"ทางออกไปจุดปลอดภัยมีอันตรายไหมคะ เช่น กระแสน้ำแรง หรือไฟฟ้ารั่ว?\"], \"recent_turns\": [{\"role\": \"user\", \"text\": \"น้ำท่วมบ้าน ขอเรือ มีผู้ใหญ่ 2 คน\"}, {\"role\": \"user\", \"text\": \"ทางออกปลอดภัย\"}, {\"role\": \"user\", \"text\": \"ฝนตกต่อ\"}, {\"role\": \"user\", \"text\": \"น้ำท่วมเหตุใหม่ ขอเรือ\"}], \"history_summary\": \"ทางออกปลอดภัย\\nฝนตกต่อ\\nน้ำท่วมเหตุใหม่ ขอเรือ\"}",
+      "context": "{\"current_subject\": null, \"current_problem\": \"น้ำท่วมเหตุใหม่ ขอเรือ จุดสังเกตที่ผู้แจ้งพิมพ์: ใกล้วัด[PLACE1]\", \"risk_facts\": {\"life_threat\": null, \"trapped\": null, \"water_rising\": null, \"unsafe_to_evacuate\": null, \"cannot_self_evacuate\": null, \"in_safe_place\": null, \"basic_needs_unmet\": null, \"essential_medication_risk\": null, \"no_escape_route\": null, \"imminent_danger\": null, \"missing_in_danger\": null, \"missing_person\": null, \"unaccompanied_child\": null, \"needs_evacuation\": true}, \"requested_help\": {\"status\": \"known\", \"evidence\": \"ขอเรือ\"}, \"pending_question\": \"location\", \"answers\": [], \"asked_questions\": [\"ทางออกไปจุดปลอดภัยมีอันตรายไหมคะ เช่น กระแสน้ำแรง หรือไฟฟ้ารั่ว?\"], \"recent_turns\": [{\"role\": \"user\", \"text\": \"น้ำท่วมบ้าน ขอเรือ มีผู้ใหญ่ 2 คน\"}, {\"role\": \"user\", \"text\": \"ทางออกปลอดภัย\"}, {\"role\": \"user\", \"text\": \"ฝนตกต่อ\"}, {\"role\": \"user\", \"text\": \"น้ำท่วมเหตุใหม่ ขอเรือ\"}], \"history_summary\": \"ทางออกปลอดภัย\\nฝนตกต่อ\\nน้ำท่วมเหตุใหม่ ขอเรือ\"}",
       "draft": {
        "affected_people": {
         "children": null,
@@ -29366,7 +29366,7 @@
         "other": 2,
         "pregnant_women": null
        },
-       "problem": "น้ำท่วมเหตุใหม่ ขอเรือ"
+       "problem": "น้ำท่วมเหตุใหม่ ขอเรือ จุดสังเกตที่ผู้แจ้งพิมพ์: ใกล้วัด[PLACE1]"
       },
       "pending_question": "location",
       "text": "น้ำท่วมเหตุใหม่ ขอเรือ",

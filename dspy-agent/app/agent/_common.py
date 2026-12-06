@@ -202,6 +202,16 @@ def _only_cannot_pin(text: str, inability: str) -> bool:
     return all(not PLACE_NAME_STOP.search(m["name"] or "") for m in _LANDMARK.finditer(rest))
 
 
+def _with_landmarks(display: str | None, raw: str | None) -> str | None:
+    """The model's summary with every landmark the user typed: one it dropped (or lost with a
+    garbled token) is added back, so the officer's copy never loses where the case is."""
+    missing = [raw[lead:end] for lead, _, end, name in PlaceMasker().place_names(raw or "")
+               if name not in (display or "")]
+    if not missing:
+        return display
+    return append_raw(display, "จุดสังเกตที่ผู้แจ้งพิมพ์: " + " ".join(dict.fromkeys(missing)))
+
+
 def _model_draft(case: Case, places: PlaceMasker) -> IncidentData:
     """The draft as the model sees it: landmark names masked."""
     draft = case.display_incident()
