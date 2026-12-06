@@ -109,8 +109,8 @@ class _TextMixin:
             reply.add(self.t["phone_not_reporter"])
 
         unable_slot = next((s for s in _UNABLE_SLOTS if case and case.pending_question == s.value), None)
-        inability = _UNABLE_TARGET[unable_slot] if unable_slot is not None else ""
-        if (out := self._answer_unable(user, case, f, reply, unable_slot, inability)) is not None:
+        inability = self._unable_target(unable_slot)
+        if (out := self._answer_unable(user, case, f, reply, unable_slot)) is not None:
             return out
         if (out := self._answer_people_shortcuts(user, case, f, message_id, reply)) is not None:
             return out
@@ -212,8 +212,14 @@ class _TextMixin:
                 return self._finish(user, case, reply)
         return None
 
-    def _answer_unable(self, user, case, f, reply, unable_slot, inability) -> TurnOutput | None:
+    @staticmethod
+    def _unable_target(slot: SlotName | None) -> str:
+        """The pattern for "cannot give this" of the contact item being asked; empty when none is."""
+        return _UNABLE_TARGET[slot] if slot is not None else ""
+
+    def _answer_unable(self, user, case, f, reply, unable_slot) -> TurnOutput | None:
         """Answer “I cannot give this” for the contact item being asked: mark it unable and go on."""
+        inability = self._unable_target(unable_slot)
         if inability and (_says(f.text, f"{_UNABLE_ALONE}|{inability}")
                           or (unable_slot == SlotName.LOCATION and not f.phones and not mentions_risk(f.text)
                               and not is_medical_or_distress(f.text) and _only_cannot_pin(f.text, inability))):
