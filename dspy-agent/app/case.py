@@ -302,8 +302,10 @@ def missing_notice(slots: list[SlotName]) -> str:
 def version_snapshot(case: Case) -> dict:
     """Confirmed Snapshot v4 — incident_priority เฉพาะ level และ reason"""
     return {
-        # Send the current corrected account. Original statements/corrections
-        # remain in the draft evidence and case_raw_messages for audit.
+        # Send the current corrected account: the model's paraphrase (problem_display via
+        # display_incident). The saved draft holds this same paraphrase, not the user's words;
+        # only per-fact quotes (risk_fact_evidence, help_evidence) stay in the draft, and the
+        # original messages, before filtering, are only in case_raw_messages.
         "incident": case.display_incident().model_dump(mode="json"),
         "location": case.personal.location.model_dump() if case.personal.location else None,
         "incident_priority": case.priority.pipeline_payload(),

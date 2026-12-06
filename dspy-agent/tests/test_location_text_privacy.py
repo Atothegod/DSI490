@@ -194,6 +194,25 @@ def test_a_question_written_with_a_placeholder_is_asked_with_the_real_name():
     assert "[PLACE" not in (case.context_question or "") and "[PLACE" not in case.problem_text
 
 
+def test_the_summary_and_the_officer_copy_show_the_real_name():
+    """Reminders are fixed templates (no model). The summary shown before confirming and the
+    snapshot the Pipeline reads use the model's paraphrase, restored before it is stored."""
+    from app.case import summary_text, version_snapshot
+    from app.schemas import Extraction, MessageIntent
+
+    a, _ = waiting_for_pin()
+
+    def model(text, draft, pending, context):
+        return Extraction(intents=[MessageIntent.INCIDENT], problem="น้ำท่วมบ้านใกล้วัด[PLACE1] ไฟดับ",
+                          problem_evidence=text)
+
+    a.extract = model
+    _, case = send(a, "ส่งหมุดไม่ได้ ใกล้วัดสุทธิ ไฟดับ")
+    officer = json.dumps(version_snapshot(case), ensure_ascii=False)
+    for text in (case.problem_text, summary_text(case), officer):
+        assert "ใกล้วัดสุทธิ" in text and "[PLACE" not in text, text
+
+
 # A placeholder the model writes a little differently still becomes the real name (owner
 # 2026-12-06: "token ที่เพี้ยนให้คืนเป็นชื่อจริง ไม่ใช่ตัดทิ้ง").
 @pytest.mark.parametrize("token", ["[PLACE1]", "[PLACE 1]", "[place1]", "[ PLACE1 ]", "[Place_1]", "[PLACE_1]"])
