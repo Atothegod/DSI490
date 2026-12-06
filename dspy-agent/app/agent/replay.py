@@ -92,8 +92,9 @@ class _ReplayMixin:
                     return False, outputs, notes, notified
                 tried = attempts + 1
                 if tried < MAX_REPLAY_ATTEMPTS:
-                    self.store.pending_set(message_id, "queued", attempts=tried, error=error,
-                                           next_at=(now + REPLAY_BACKOFF[min(tried, len(REPLAY_BACKOFF)) - 1]).isoformat())
+                    self.store.pending_set(
+                        message_id, "queued", attempts=tried, error=error,
+                        next_at=(now + REPLAY_BACKOFF[min(tried, len(REPLAY_BACKOFF)) - 1]).isoformat())
                     return False, outputs, notes, notified
                 self.store.pending_set(message_id, "failed", attempts=tried, error=error)
                 log.error("held message failed after %d attempts: %s", tried, error)

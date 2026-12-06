@@ -38,8 +38,9 @@ class _RiskMixin:
         return self._yes_no("risk_confirm", f"{case.case_id}:{question.draft_rev}:{question.question_id}")
 
     def _answer_risk_text(self, user, current: Case | None, text: str, reply: Reply) -> TurnOutput | None:
-        match = re.fullmatch(r"\s*(?:(?:เคส\s*)?(INC-\d{6,})\s*)?(ใช่(?:แล้ว)?|ไม่(?:ใช่)?|ถูกต้อง|ยืนยัน)(?:\s*(?:ครับ|ค่ะ|คะ))?\s*"
-                             r"(?:(?:เคส\s*)?(INC-\d{6,})\s*)?", normalize_text(text), re.IGNORECASE)
+        match = re.fullmatch(
+            r"\s*(?:(?:เคส\s*)?(INC-\d{6,})\s*)?(ใช่(?:แล้ว)?|ไม่(?:ใช่)?|ถูกต้อง|ยืนยัน)(?:\s*(?:ครับ|ค่ะ|คะ))?\s*"
+            r"(?:(?:เคส\s*)?(INC-\d{6,})\s*)?", normalize_text(text), re.IGNORECASE)
         if not match:
             return None
         before, answer, after = match.groups()
@@ -48,7 +49,8 @@ class _RiskMixin:
         if not candidates and not case_id:
             return None
         competing = bool(user.get("pending_question") or (current and not self._safety_question_pending(current)
-                         and ((current.pending_question or "").startswith("assessment:") or current.pending_question in {
+                         and ((current.pending_question or "").startswith("assessment:")
+                              or current.pending_question in {
                              "problem", "downgrade_confirm", "reuse_contact", "contact_name_confirmation",
                              "affected_people_confirmation", "location_choice"})))
         if case_id:
@@ -180,7 +182,8 @@ class _RiskMixin:
         signal = danger_signal(text)
         if ex is not None and rule_for(ex.risk_facts.model_dump()).startswith("C"):
             signal = "reported"
-        if signal and self._emergency_lines(reply, "emergency_now" if signal == "reported" else "privacy_notice_emergency"):
+        if signal and self._emergency_lines(
+                reply, "emergency_now" if signal == "reported" else "privacy_notice_emergency"):
             user["hotlines_shown_at"] = now_bkk().isoformat()
 
     def _warned(self, held: str) -> bool:

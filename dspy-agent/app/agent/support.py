@@ -39,14 +39,18 @@ class _SupportMixin:
             return False
         # A person correction supplies no new consultation question. Keep the
         # acknowledgement and context flow without regenerating medical advice.
-        if replaced_person(f.text) and MessageIntent.QUESTION not in ex.intents and not (case and self._is_critical(case)):
+        if (replaced_person(f.text) and MessageIntent.QUESTION not in ex.intents
+                and not (case and self._is_critical(case))):
             return False
         # Extractor resolves short questions using history. Do not prepend the
         # accumulated problem: it may contain unrelated previous topics.
         count_only = proposed_people(f.text) is not None or explicit_count_list(f.text) is not None
         consulting = case is not None and not self._is_critical(case) and case.consultation_active and not count_only
-        referring_back = bool(re.fullmatch(r"(?:ทำไงดี|ทำยังไงดี|ต้องทำยังไง|ควรทำไง|แล้วต้องทำไง)(?:ครับ|ค่ะ|คะ)?[?？]?", f.text.strip()))
-        query = (case.problem_text if consulting and referring_back else None) or ex.question or (case.problem_text if consulting or (case and self._is_critical(case)) else None) or f.text
+        referring_back = bool(re.fullmatch(
+            r"(?:ทำไงดี|ทำยังไงดี|ต้องทำยังไง|ควรทำไง|แล้วต้องทำไง)(?:ครับ|ค่ะ|คะ)?[?？]?", f.text.strip()))
+        query = ((case.problem_text if consulting and referring_back else None) or ex.question
+                 or (case.problem_text if consulting or (case and self._is_critical(case)) else None)
+                 or f.text)
         # Two candidates: the generator picks the one matching the latest question and the
         # validator drops any sentence whose content is not in the cited document.
         needs_advice = MessageIntent.QUESTION in ex.intents or consulting or first_critical_reply
@@ -149,7 +153,8 @@ class _SupportMixin:
             places = PlaceMasker()  # landmark names never reach the model
             retry_context = json.loads(places.mask(self._conversation_context(case)))
             retry_context["clarification_task"] = ("คำตอบก่อนหน้ายังไม่พอ ให้ถามรายละเอียดที่ยังไม่รู้หนึ่งข้อ "
-                                                   "ห้ามถามข้อที่มีใน answers หรือ asked_questions ซ้ำ ให้เปลี่ยนมุมคำถาม")
+                                                   "ห้ามถามข้อที่มีใน answers หรือ asked_questions ซ้ำ "
+                                                   "ให้เปลี่ยนมุมคำถาม")
             followup = places.restore_model(self.extract(places.mask(text), _model_draft(case, places),
                                                          "clarify_unanswered_detail",
                                                          json.dumps(retry_context, ensure_ascii=False)))
