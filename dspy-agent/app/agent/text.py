@@ -97,6 +97,69 @@ class _TextMixin:
                 return safety_answer
         if message_id is None:
             message_id = self.store.add_raw(user["user_ref"], case.case_id if case else None, "in", "text", text)
+        if (out := self._answer_pending_confirmation(user, case, f, text)) is not None:
+            return out
+        if (out := self._hold_for_house_choice(user, f, message_id, reply)) is not None:
+            return out
+        if (out := self._answer_pending_choice(user, case, f, reply)) is not None:
+            return out
+
+        if case and f.phones and _OTHERS_PHONE.search(f.text):
+            f.phones.clear()  # not the reporter's number; it stays in the raw message only
+            reply.add(self.t["phone_not_reporter"])
+
+        unable_slot = next((s for s in _UNABLE_SLOTS if case and case.pending_question == s.value), None)
+        inability = _UNABLE_TARGET[unable_slot] if unable_slot is not None else ""
+        if (out := self._answer_unable(user, case, f, reply, unable_slot, inability)) is not None:
+            return out
+        if (out := self._answer_people_shortcuts(user, case, f, message_id, reply)) is not None:
+            return out
+
+        # "มีคนอยู่ด้วย 3 คน" may or may not count the reporter, so the total is asked. A risk
+        # report in the same message is read first ("มีคนอยู่ด้วย 3 คน พ่อหมดสติ"), see below.
+        with_reporter = companion_count(f.text)
+        needs_total = with_reporter is not None and reported_total(f.text) is None
+        if (out := self._ask_total_first(user, case, f, reply, with_reporter, needs_total)) is not None:
+            return out
+        if (out := self._answer_contact_item(user, case, text, f, reply)) is not None:
+            return out
+        if (out := self._answer_subject_reply(user, case, f, reply)) is not None:
+            return out
+        if (out := self._answer_people_confirmation(user, case, f, reply)) is not None:
+            return out
+        if (out := self._answer_locally(user, case, text, f, reply)) is not None:
+            return out
+
+        help_choice = (case is not None and case.pending_question == "requested_help" and selected
+                       and case.pending_people_confirmation is not None
+                       and f.text in {"ต้องการอาหารและน้ำดื่ม", "ต้องการเรือช่วยอพยพ", "ยังไม่แน่ใจว่าต้องการอะไร"})
+        ex, outage = self._extract_turn(user, case, f, message_id, replay, help_choice)
+        if outage is not None:
+            return outage
+        mixed_addition = self._trim_people_evidence(ex, f, with_reporter, needs_total)
+        case, output = self._pick_case(user, case, ex, f, message_id, reply, selected)
+        if output is not None:
+            return output
+
+        self.store.attach_raw(message_id, case.case_id)
+        unbound_safety_question = (case.context_question if self._safety_question_pending(case)
+                                   and self._pending_risk(case) is None else None)
+        previous_people = self._merge_turn(case, ex, f, numbers_shown, mixed_addition)
+        if (unable_slot is not None and case.pending_question == unable_slot.value
+                and re.match(inability, f.text.strip()) and not case.slots[unable_slot].satisfied):
+            self._mark_unable(case, unable_slot, reply)
+        self._announce_added_people(case, previous_people, reply)
+        if case.pending_downgrade and case.pending_question != "downgrade_confirm":
+            self._ask_downgrade(case, reply)
+            return self._finish(user, case, reply)
+        self._compose_reply(case, ex, f, numbers_shown, reply)
+        if (out := self._ask_safety_confirmation(user, case, f, source_message_id or message_id,
+                                                 unbound_safety_question, numbers_shown, reply)) is not None:
+            return out
+        return self._continue_after_reply(user, case, ex, reply, needs_total)
+
+    def _answer_pending_confirmation(self, user, case, f, text) -> TurnOutput | None:
+        """A yes/no that answers a name or new-case confirmation; the answer is the whole turn."""
         if case and case.pending_question == "contact_name_confirmation":
             choice = "yes" if _says(f.text, "ใช่|ใช่แล้ว|ถูกต้อง") else "no" if _says(f.text, "ไม่ใช่|ไม่") else None
             if choice:
@@ -108,6 +171,10 @@ class _TextMixin:
             choice = "yes" if _says(f.text, "ใช่|เหตุใหม่") else "no" if _says(f.text, "ไม่ใช่|เคสเดิม") else None
             if choice and case:
                 return self._postback(user, f"case_intent={choice}:{case.case_id}:{case.draft_rev}:{user['held_message_id']}")
+        return None
+
+    def _hold_for_house_choice(self, user, f, message_id, reply) -> TurnOutput | None:
+        """Several houses in one message: hold it and ask which house comes first."""
         user["pending_question"] = None
         clauses = incident_clauses(f.text)
         if clauses:
@@ -121,7 +188,10 @@ class _TextMixin:
             reply.quick_replies = [QuickReply(label=clause.split('ที่')[0][:16], data=f"incident_focus={i}:{message_id}")
                                    for i, clause in enumerate(clauses[:4])]
             return self._finish(user, None, reply)
+        return None
 
+    def _answer_pending_choice(self, user, case, f, reply) -> TurnOutput | None:
+        """A yes/no that answers a level-downgrade confirmation or the reuse-contact question."""
         if case and case.pending_question == "downgrade_confirm" and case.pending_downgrade:
             choice = ("yes" if _says(f.text, "ใช่|ใช่แล้ว|ถูกต้อง|ยืนยัน")
                       else "no" if _says(f.text, "ไม่ใช่|ไม่|ยังไม่|ยัง") else None)
@@ -138,13 +208,10 @@ class _TextMixin:
             if reuse is not None:
                 self._reuse_contact(case, reuse, reply)
                 return self._finish(user, case, reply)
+        return None
 
-        if case and f.phones and _OTHERS_PHONE.search(f.text):
-            f.phones.clear()  # not the reporter's number; it stays in the raw message only
-            reply.add(self.t["phone_not_reporter"])
-
-        unable_slot = next((s for s in _UNABLE_SLOTS if case and case.pending_question == s.value), None)
-        inability = _UNABLE_TARGET[unable_slot] if unable_slot is not None else ""
+    def _answer_unable(self, user, case, f, reply, unable_slot, inability) -> TurnOutput | None:
+        """"I cannot give this" for the contact item being asked: mark it unable and go on."""
         if inability and (_says(f.text, f"{_UNABLE_ALONE}|{inability}")
                           or (unable_slot == SlotName.LOCATION and not f.phones and not mentions_risk(f.text)
                               and not is_medical_or_distress(f.text) and _only_cannot_pin(f.text, inability))):
@@ -155,7 +222,10 @@ class _TextMixin:
                 self._brief_channels(case, reply, "emergency_after")
             self._continue(case, reply)
             return self._finish(user, case, reply)
+        return None
 
+    def _answer_people_shortcuts(self, user, case, f, message_id, reply) -> TurnOutput | None:
+        """A group picked for a pending count, or "มีคนอีกคน" with no group: ask the group, then add and resume."""
         if case and case.pending_question == "people_group":
             group = re.fullmatch(r"(ผู้ใหญ่|เด็ก|ผู้สูงอายุ|คนแก่|ผู้พิการ|หญิงตั้งครรภ์|คนท้อง)(?:ครับ|ค่ะ|คะ|จ้า)?", f.text.strip())
             if group and (case.pending_people_label or "").isdigit():
@@ -177,18 +247,20 @@ class _TextMixin:
             case.last_user_at = now_bkk()
             self._ask_people_group(case, reply, added)
             return self._finish(user, case, reply)
+        return None
 
-        # "มีคนอยู่ด้วย 3 คน" may or may not count the reporter, so the total is asked. A risk
-        # report in the same message is read first ("มีคนอยู่ด้วย 3 คน พ่อหมดสติ"), see below.
-        with_reporter = companion_count(f.text)
-        needs_total = with_reporter is not None and reported_total(f.text) is None
+    def _ask_total_first(self, user, case, f, reply, with_reporter, needs_total) -> TurnOutput | None:
+        """"มีคนอยู่ด้วย N คน" alone: ask whether the count includes the reporter."""
         if (case and needs_total and with_reporter.start() == 0
                 and re.fullmatch(r"\s*(?:ครับ|ค่ะ|คะ)?\s*", f.text[with_reporter.end():])
                 and not self._can_pause_intake(case)):
             case.pending_question = SlotName.AFFECTED_PEOPLE.value
             reply.add(TOTAL_Q)
             return self._finish(user, case, reply)
+        return None
 
+    def _answer_contact_item(self, user, case, text, f, reply) -> TurnOutput | None:
+        """A mistyped phone number, or a filler ("โอเค") while a contact item is asked."""
         if case and case.pending_question == SlotName.PHONE_NUMBER.value:
             attempt = normalize_text(text).strip()
             if not f.phones and re.fullmatch(r"(?:เบอร์(?:โทรศัพท์|โทร)?|โทรศัพท์|โทร)?\s*[\d +().-]+\s*(?:ครับ|ค่ะ|คะ)?", attempt):
@@ -206,7 +278,10 @@ class _TextMixin:
             if pending_slot == SlotName.LOCATION:
                 reply.quick_replies = [QuickReply(type="location", label=self.labels["share_location"])]
             return self._finish(user, case, reply)
+        return None
 
+    def _answer_subject_reply(self, user, case, f, reply) -> TurnOutput | None:
+        """A bare "แม่"/"ยาย" that names who the case is about."""
         subject_reply = re.fullmatch(r"(?:คุณ)?(พ่อ|แม่|ตา|ยาย|ปู่|ย่า|ลูก)(?:ครับ|ค่ะ|คะ)?", f.text.strip())
         if (case and case.context_subject and subject_reply
                 and case.pending_question not in {"affected_people", "affected_people_confirmation"}):
@@ -224,7 +299,10 @@ class _TextMixin:
             reply.add(self.t["subject_received"].format(person=new))
             self._continue(case, reply)
             return self._finish(user, case, reply)
+        return None
 
+    def _answer_people_confirmation(self, user, case, f, reply) -> TurnOutput | None:
+        """A yes/no that answers the proposed people count."""
         if case and case.pending_people_confirmation and case.pending_question == "affected_people_confirmation":
             # Checked in this order: a repeated addition first asks "another person or the same one?".
             answers = [(True, "ใช่|ถูกต้อง|ถูก|ยืนยัน|ไม่มีเพิ่มเติม"), (False, "ไม่ใช่|ไม่ถูก|ไม่")]
@@ -234,7 +312,10 @@ class _TextMixin:
             if accepted is not None:
                 self._resolve_people(case, accepted, reply)
                 return self._finish(user, case, reply)
+        return None
 
+    def _answer_locally(self, user, case, text, f, reply) -> TurnOutput | None:
+        """Answers that never reach the model: a contact item given directly, or a bare name to confirm."""
         # A risk report goes to extraction even while a contact item is asked ("0812345678 ยายติดเตียง").
         if (case is not None and not _SITUATION_UPDATE.search(f.text)
                 and not is_medical_or_distress(f.text) and not mentions_risk(f.text)
@@ -249,10 +330,10 @@ class _TextMixin:
                 and case.pending_question not in {"requested_help", "reuse_contact"}):
             self._offer_contact_name(case, reply, *parts)
             return self._finish(user, case, reply)
+        return None
 
-        help_choice = (case is not None and case.pending_question == "requested_help" and selected
-                       and case.pending_people_confirmation is not None
-                       and f.text in {"ต้องการอาหารและน้ำดื่ม", "ต้องการเรือช่วยอพยพ", "ยังไม่แน่ใจว่าต้องการอะไร"})
+    def _extract_turn(self, user, case, f, message_id, replay, help_choice) -> tuple[Extraction | None, TurnOutput | None]:
+        """Extraction for the turn, with landmark names masked before the model. Returns (ex, None), or (None, output) when the model is down."""
         if explicit_count_list(f.text) is not None or proposed_people(f.text) is not None or help_choice:
             ex = ground(Extraction(intents=[MessageIntent.INCIDENT]), f.text)
         else:
@@ -269,8 +350,12 @@ class _TextMixin:
                 elif replay:
                     raise _ReplayFailed(type(exc).__name__) from exc
                 else:
-                    return self._extractor_unavailable(user, case, exc, message_id)
+                    return None, self._extractor_unavailable(user, case, exc, message_id)
             ex = ground(proposal, f.text, risk_question=self._risk_question(case) if case else None)
+        return ex, None
+
+    def _trim_people_evidence(self, ex, f, with_reporter, needs_total):
+        """Drop counts read from "มีคนอยู่ด้วย N" or a leading addition; returns the leading addition, if any."""
         if with_reporter:
             # Not a total: drop the count read from "มีคนอยู่ด้วย N" and ask the total after the risk.
             for group, quote in list(ex.affected_people_evidence.items()):
@@ -292,6 +377,10 @@ class _TextMixin:
                 if f.text.find(quote) < end:
                     setattr(ex.affected_people, group, None)
                     del ex.affected_people_evidence[group]
+        return mixed_addition
+
+    def _pick_case(self, user, case, ex, f, message_id, reply, selected) -> tuple[Case | None, TurnOutput | None]:
+        """Which case this message belongs to: ask, confirm a new one, open one, or answer with no case. Returns (case, output)."""
         # Multi-Case: เจตนาและการยืนยันเป็นตัวแยกเคส ไม่ใช้ระยะทาง
         actives = self.store.active_cases(user["user_ref"])
         has_incident = bool(ex.intents or ex.problem or ex.affected_people.has_anyone())
@@ -302,7 +391,7 @@ class _TextMixin:
         if ((ex.case_intent == CaseIntent.UNCLEAR and len(actives) > 1 and not selected)
                 or (case is None and len(actives) > 1 and has_incident and not selected)):
             self._warn_before_choice(user, f.text, reply, ex)
-            return self._ask_case_selection(user, actives, message_id, reply)
+            return case, self._ask_case_selection(user, actives, message_id, reply)
         if case is None and len(actives) == 1:
             case = actives[0]
         if ex.case_intent == CaseIntent.NEW_CASE and ex.problem and case is not None and not selected and (case.incident.problem or case.current_version):
@@ -313,18 +402,19 @@ class _TextMixin:
             reply.add("ข้อความนี้เป็นเรื่องใหม่ หรืออยากเพิ่มข้อมูลในเรื่องเดิมคะ?")
             reply.quick_replies = [QuickReply(label="เหตุใหม่", data=f"case_intent=yes:{ref}"),
                                    QuickReply(label="เพิ่มในเรื่องเดิม", data=f"case_intent=no:{ref}")]
-            return self._finish(user, None, reply)
+            return case, self._finish(user, None, reply)
         if case is None and has_incident:
             case = self._open_case(user)
         if case is None:
             # ถามหรือระบายความรู้สึกโดยยังไม่แจ้งเหตุ: ตอบได้โดยไม่สร้างเคส
             self._support(reply, None, ex, f)
             reply.add(self.t["greeting"] if not reply.parts else None)
-            return self._finish(user, None, reply)
+            return case, self._finish(user, None, reply)
 
-        self.store.attach_raw(message_id, case.case_id)
-        unbound_safety_question = (case.context_question if self._safety_question_pending(case)
-                                   and self._pending_risk(case) is None else None)
+        return case, None
+
+    def _merge_turn(self, case, ex, f, numbers_shown, mixed_addition):
+        """Merge the extraction into the case; returns the people counts from before, for an addition."""
         if numbers_shown:  # with the question the user just answered by picking a house or case
             case.hotlines_given = True
         if ex.case_intent == CaseIntent.RELOCATE:
@@ -333,9 +423,10 @@ class _TextMixin:
         self._merge(case, ex, f)
         if mixed_addition and case.pending_people_confirmation is None:
             case.pending_people_label = str(mixed_addition[0])
-        if (unable_slot is not None and case.pending_question == unable_slot.value
-                and re.match(inability, f.text.strip()) and not case.slots[unable_slot].satisfied):
-            self._mark_unable(case, unable_slot, reply)
+        return previous_people
+
+    def _announce_added_people(self, case, previous_people, reply) -> None:
+        """Tell the user which people were added and the new total."""
         if previous_people is not None and case.pending_people_confirmation is None:
             people = case.incident.affected_people
             added = [(group, (getattr(people, group) or 0) - (getattr(previous_people, group) or 0))
@@ -344,9 +435,9 @@ class _TextMixin:
             if groups:
                 total = sum(getattr(people, group) or 0 for group in AFFECTED_GROUPS)
                 reply.add(self.t["people_added"].format(groups=", ".join(groups), total=total))
-        if case.pending_downgrade and case.pending_question != "downgrade_confirm":
-            self._ask_downgrade(case, reply)
-            return self._finish(user, case, reply)
+
+    def _compose_reply(self, case, ex, f, numbers_shown, reply) -> None:
+        """Consultation flags, correction acknowledgement, emergency numbers, advice and the context question."""
         if re.search(r"(?:อยาก|ขอ|แค่).*ปรึกษา|ปรึกษาก่อน", f.text):
             case.consultation_active = True
         if MessageIntent.QUESTION in ex.intents and re.search(r"แผล|ไข้|ป่วย|เจ็บ|ปวด|บวม|ยา", f.text):
@@ -367,6 +458,9 @@ class _TextMixin:
         if not self._is_critical(case) and case.help_status != "missing" and ((fallback_only and case.consultation_active)
                 or (not case.context_complete and not case.context_question)):
             self._clarify_context(case, f.text)
+
+    def _ask_safety_confirmation(self, user, case, f, source_id, unbound_safety_question, numbers_shown, reply) -> TurnOutput | None:
+        """A suspected danger: show the numbers and ask to confirm it, without setting the fact."""
         danger = None if self._is_critical(case) else danger_clause(f.text)
         if danger and getattr(case.priority_facts, danger[0]) is not True:
             clause = _mask_personal(case, danger[1])
@@ -377,12 +471,16 @@ class _TextMixin:
                     self._brief_channels(case, reply, "privacy_notice_emergency")
                 case.risk_confirmation = RiskConfirmation(
                     question_id=uuid4().hex, draft_rev=case.draft_rev, fact=danger[0],
-                    source_message_id=source_message_id or message_id, clause=clause, question=question,
+                    source_message_id=source_id, clause=clause, question=question,
                 )
                 self._ask_risk_question(case, reply, danger[0], question)
                 reply.parts[-1] = f"เคส {case.case_id} — {question}"
                 reply.quick_replies = self._risk_buttons(case, case.risk_confirmation)
                 return self._finish(user, case, reply)
+        return None
+
+    def _continue_after_reply(self, user, case, ex, reply, needs_total) -> TurnOutput:
+        """After the reply: pause intake, ask for a pin to relocate, or ask the next question."""
         if self._can_pause_intake(case):
             self._pause_intake(case, reply)
             return self._finish(user, case, reply)
