@@ -18,6 +18,7 @@ from ._common import (  # noqa: F401
     IntakeStatus,
     MessageIntent,
     NAME_SLOTS,
+    PlaceMasker,
     QuickReply,
     RULESET_VERSION,
     Reply,
@@ -42,6 +43,8 @@ from ._common import (  # noqa: F401
     _UNABLE_TARGET,
     _incident_lead,
     _mask_personal,
+    _model_draft,
+    _only_cannot_pin,
     _safe_question,
     _says,
     active_seizure,
@@ -141,7 +144,11 @@ class _TextMixin:
 
         unable_slot = next((s for s in _UNABLE_SLOTS if case and case.pending_question == s.value), None)
         inability = _UNABLE_TARGET[unable_slot] if unable_slot is not None else ""
-        if inability and _says(f.text, f"{_UNABLE_ALONE}|{inability}"):
+        if inability and (_says(f.text, f"{_UNABLE_ALONE}|{inability}")
+                          or (unable_slot == SlotName.LOCATION and not f.phones and not mentions_risk(f.text)
+                              and not is_medical_or_distress(f.text) and _only_cannot_pin(f.text, inability))):
+            if unable_slot == SlotName.LOCATION:
+                self._keep_place(case, f.text)  # a typed landmark stays in the problem text
             self._mark_unable(case, unable_slot, reply)
             if not case.hotlines_given:
                 self._brief_channels(case, reply, "emergency_after")
@@ -249,9 +256,11 @@ class _TextMixin:
             ex = ground(Extraction(intents=[MessageIntent.INCIDENT]), f.text)
         else:
             try:
-                proposal = self.extract(f.text, case.display_incident() if case else IncidentData(),
+                places = PlaceMasker()  # landmark names never reach the model
+                proposal = self.extract(places.mask(f.text), _model_draft(case, places) if case else IncidentData(),
                                         case.pending_question if case else None,
-                                        self._conversation_context(case) if case else "")
+                                        places.mask(self._conversation_context(case)) if case else "")
+                proposal = places.restore_model(proposal)  # quotes are grounded on the user's own words
             except Exception as exc:  # Gemini down, timeout or API error
                 if active_seizure(f.text) and not incident_clauses(f.text):
                     log.warning("extractor unavailable during seizure report: %s", type(exc).__name__)

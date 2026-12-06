@@ -7,9 +7,11 @@ from ._common import (  # noqa: F401
     Extraction,
     FilterResult,
     MessageIntent,
+    PlaceMasker,
     Reply,
     SlotName,
     _mask_personal,
+    _model_draft,
     _question_key,
     _safe_question,
     active_seizure,
@@ -51,10 +53,12 @@ class _SupportMixin:
         docs = [h.doc for h in self.kb.search(query, limit=2)
                 if h.doc.kb_doc_id not in reply.kb_doc_ids] if needs_advice else []
         allowed = {str(getattr(case.incident.affected_people, g)) for g in AFFECTED_GROUPS} if case else set()
-        composed = self.generate(f.text, need_empathy=MessageIntent.EMOTIONAL in ex.intents,
+        places = PlaceMasker()  # landmark names never reach the model
+        composed = self.generate(places.mask(f.text), need_empathy=MessageIntent.EMOTIONAL in ex.intents,
                                  docs=docs, allowed_numbers=allowed,
                                  empathy_template=self._empathy_template(f.text),
-                                 conversation_context=self._conversation_context(case) if case else "")
+                                 conversation_context=places.mask(self._conversation_context(case)) if case else "")
+        composed = Composed(places.restore(composed.text), composed.kb_doc_ids, composed.used_template)
         if consulting and referring_back and docs and not composed.kb_doc_ids:
             doc = docs[0]
             if not contains_personal_phone(doc.text):
@@ -142,11 +146,13 @@ class _SupportMixin:
             case.context_question = None
             return
         try:
-            retry_context = json.loads(self._conversation_context(case))
+            places = PlaceMasker()  # landmark names never reach the model
+            retry_context = json.loads(places.mask(self._conversation_context(case)))
             retry_context["clarification_task"] = ("คำตอบก่อนหน้ายังไม่พอ ให้ถามรายละเอียดที่ยังไม่รู้หนึ่งข้อ "
                                                    "ห้ามถามข้อที่มีใน answers หรือ asked_questions ซ้ำ ให้เปลี่ยนมุมคำถาม")
-            followup = self.extract(text, case.display_incident(), "clarify_unanswered_detail",
-                                    json.dumps(retry_context, ensure_ascii=False))
+            followup = places.restore_model(self.extract(places.mask(text), _model_draft(case, places),
+                                                         "clarify_unanswered_detail",
+                                                         json.dumps(retry_context, ensure_ascii=False)))
             question = _safe_question(followup.context_question)
             if (question and not self._question_answered(case, question) and not self._asked_before(case, question)
                     and not self._asks_known_help(case, question)):

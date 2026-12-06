@@ -122,3 +122,79 @@ def contains_personal_phone(text: str) -> bool:
     phones: list[str] = []
     _mask_phones(normalized, phones)
     return bool(phones)
+
+
+# ---------------------------------------------------------------------------
+# Landmark names before the model (owner 2026-12-06)
+# ---------------------------------------------------------------------------
+# A landmark keeps its kind ("ใกล้วัด", "อยู่โรงพยาบาล": context for the situation and the
+# priority) but its proper name ("สุทธิ") is replaced by a numbered token before any text
+# reaches Gemini. The local copy keeps the name for the officer. A name is cut at the first
+# word that could carry situation or risk, so masking never removes what happened.
+PLACE_RELATION = r"(?:ใกล้|ตรงข้าม|ข้าง|หน้า|หลัง|แถว|เยื้อง|ติด|ปาก|ฝั่ง|ถัดจาก|อยู่|ที่|ใน|ริม|บริเวณ|ตรง|ห่างจาก|จาก)"
+PLACE_NOUN = (r"(?:วัด|โรงเรียน|ร้าน|ตลาด|เซเว่น|7-?11|ปั๊ม|สะพาน|คลอง|ห้าง|โรงพยาบาล|รพ\.?|อบต|เทศบาล"
+              r"|หมู่บ้าน|ชุมชน|มัสยิด|โบสถ์|สถานี|แยก|ป้าย|ศาลา|โรงงาน|บริษัท|คอนโด|หอพัก)")
+# Kinds of place whose name follows even without a relation word ("น้ำท่วมโรงเรียนวัดบางพูด").
+# วัด, ร้าน, แยก and ป้าย need a relation word: "วัดไข้" or "แยกกัน" are not places.
+PLACE_NOUN_ALONE = (r"(?:โรงเรียน|ตลาด|เซเว่น|7-?11|ปั๊ม|สะพาน|คลอง|ห้าง|โรงพยาบาล|รพ\.?|อบต\.?|เทศบาล"
+                    r"|หมู่บ้าน|ชุมชน|มัสยิด|โบสถ์|สถานี|ศาลา|โรงงาน|บริษัท|คอนโด|หอพัก"
+                    r"|ตำบล|อำเภอ|จังหวัด|แขวง|เขต)")
+_PLACE_NAME_RE = re.compile(rf"(?P<lead>(?:{PLACE_RELATION})+\s*(?:กับ\s*|ๆ\s*)?{PLACE_NOUN}|{PLACE_NOUN_ALONE})"
+                            rf"(?P<sep> ?)(?P<name>[ก-๙A-Za-z0-9.\-]+)")
+PLACE_NAME_STOP = re.compile(
+    r"น้ำ|ท่วม|ปลอดภัย|อันตราย|แล้ว|ครับ|ค่ะ|คะ|ค่า|จ้า|นะ|ได้|ไม่|ยัง|มี|ตอนนี้|กับ|และ|หรือ|ติด|หนี|อพยพ"
+    r"|ขอ|ช่วย|ต้องการ|คน|เด็ก|ผู้|ป่วย|เจ็บ|ด่วน|ไฟ|ฝน|ขึ้น|ลง|อยู่|เข้า|ออก|ถึง|เลย|แต่|เพราะ|จะ|กำลัง"
+    r"|มาก|เร็ว|สูง|ลึก|ด้วย|หาย|ตาย|จม|พัง|ทรุด|หมด|ขาด|หิว|หนาว|ยา|อาหาร|เรือ|หลังคา|ชั้น|บ้าน|[0-9]|\["
+    r"|ยาย|ตา(?!ล)|ปู่|ย่า|แม่|พ่อ|ลูก|พี่|น้อง|หลาน|สามี|ภรรยา|เพื่อน|ป้า|ลุง|แฟน|ครอบครัว"
+    r"|ไข้|แผล|สบาย|หายใจ|สติ|ชัก|ปวด|ท้อง|รถ|ทาง|ลิฟต์|สัญญาณ|โทร|ทำ|เป็น|ก็|ให้|ว่า|ไป|มา"
+    r"|ล้น|ไหล|แรง|เชี่ยว|แตก|ทะลัก|เอ่อ|ซึม|ปิด|เปิด|ล้อม|ตัด|เต็ม|ขาด|ลอย|จมน้ำ|พัด")
+_PLACE_TOKEN = re.compile(r"\[PLACE(\d+)\]")
+
+
+class PlaceMasker:
+    """Masks landmark names for one model call and restores them in what the model returns."""
+
+    def __init__(self) -> None:
+        self.names: list[str] = []
+
+    def place_names(self, text: str):
+        """(start, end, name) of each maskable landmark name in text."""
+        for m in _PLACE_NAME_RE.finditer(text):
+            name = m["name"]
+            cut = PLACE_NAME_STOP.search(name)
+            if cut and m["sep"]:
+                continue  # a separate word that may carry the situation ("ใกล้วัด ยายติดอยู่")
+            name = name[:cut.start()] if cut else name
+            if len(name) >= 2:
+                yield m.start("name"), m.start("name") + len(name), name
+
+    def mask(self, text: str | None) -> str | None:
+        if not text:
+            return text
+        out, last = [], 0
+        for start, end, name in self.place_names(text):
+            if name not in self.names:
+                self.names.append(name)
+            out += [text[last:start], f"[PLACE{self.names.index(name) + 1}]"]
+            last = end
+        return "".join(out) + text[last:]
+
+    def restore(self, text):
+        if type(text) is not str or not self.names:
+            return text
+        return _PLACE_TOKEN.sub(lambda m: self.names[int(m[1]) - 1] if 0 < int(m[1]) <= len(self.names) else m[0], text)
+
+    def restore_model(self, model):
+        """A copy of a pydantic model with every string, list and dict value restored."""
+        def value(v):
+            if type(v) is str:  # not an enum member such as MessageIntent
+                return self.restore(v)
+            if isinstance(v, list):
+                return [value(x) for x in v]
+            if isinstance(v, dict):
+                return {k: value(x) for k, x in v.items()}
+            return v
+        if not self.names:
+            return model
+        return model.model_copy(update={k: value(getattr(model, k)) for k in type(model).model_fields
+                                        if isinstance(getattr(model, k), (str, list, dict))})

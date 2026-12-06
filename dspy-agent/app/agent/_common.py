@@ -45,7 +45,8 @@ from ..extraction import (
 from ..knowledge import KBDoc, KnowledgeBase
 from ..priority import (RULESET_VERSION, active_seizure, danger_clause, danger_signal, evaluate_priority, mentions_risk,
                        merge_facts_with_holds, rule_for)
-from ..privacy import FilterResult, contains_personal_phone, filter_text, normalize_text
+from ..privacy import (PLACE_NAME_STOP, PLACE_NOUN, PLACE_RELATION, FilterResult, PlaceMasker, contains_personal_phone,
+                       filter_text, normalize_text)
 from ..response import Composed, ResponseGenerator, FORBIDDEN, ADVICE_WORDS
 from ..schemas import (
     AFFECTED_GROUPS,
@@ -181,6 +182,30 @@ def _safe_question(question: str | None) -> str | None:
             and not ADVICE_WORDS.search(question) and not _CONTEXT_ADMIN.search(question)):
         return question
     return None
+
+
+# "ส่งหมุดไม่ได้" with landmarks and nothing else (owner 2026-12-06): handled locally, no model.
+_LANDMARK = re.compile(rf"\[ADDRESS\]|(?:{PLACE_RELATION})+(?:กับ|ๆ)?{PLACE_NOUN}(?P<name>[ก-๙A-Za-z0-9.\-]*)")
+
+
+def _only_cannot_pin(text: str, inability: str) -> bool:
+    """The pin cannot be sent and the rest is landmarks only: nothing left for the model to read.
+    Any other word (situation, risk, people, help) sends the message to extraction."""
+    s = "".join(_POLITE.sub("", token) for token in text.split())
+    start = re.match(f"(?:{inability})", s)
+    end = None if start else re.search(f"(?:{inability})$", s)
+    if not (start or end):
+        return False
+    rest = s[start.end():] if start else s[:end.start()]
+    if not rest or not re.fullmatch(f"(?:{_LANDMARK.pattern})+", rest):
+        return False
+    return all(not PLACE_NAME_STOP.search(m["name"] or "") for m in _LANDMARK.finditer(rest))
+
+
+def _model_draft(case: Case, places: PlaceMasker) -> IncidentData:
+    """The draft as the model sees it: landmark names masked."""
+    draft = case.display_incident()
+    return draft.model_copy(update={"problem": places.mask(draft.problem)})
 
 
 def _mask_personal(case: Case, text: str) -> str:
