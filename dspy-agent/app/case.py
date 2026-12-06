@@ -1,12 +1,22 @@
 from __future__ import annotations
 
+import logging
 import re
 from datetime import datetime
 from typing import Literal
 
 from pydantic import Field, model_validator
 
-from .priority import RULESET_VERSION, evaluate_priority, initial_priority
+from .priority import (
+    _ANCHORS,
+    _BASIC_ITEMS,
+    RULESET_VERSION,
+    _clause_asserts,
+    _life_threat_active,
+    evaluate_priority,
+    initial_priority,
+)
+from .privacy import PlaceMasker, filter_text
 from .schemas import (
     AFFECTED_GROUPS,
     AFFECTED_LABELS_TH,
@@ -29,6 +39,8 @@ from .schemas import (
     requested_help_from_text,
     requested_help_phrase,
 )
+
+log = logging.getLogger("agent1")
 
 SLOT_ORDER = (SlotName.PROBLEM, SlotName.AFFECTED_PEOPLE, SlotName.LOCATION,
               SlotName.FIRST_NAME, SlotName.LAST_NAME, SlotName.PHONE_NUMBER)
@@ -105,11 +117,10 @@ class Case(StrictModel):
     conversation_summary: str = ""
     conversation_context: ConversationContext = Field(default_factory=ConversationContext)
 
-    @property
-    def problem_text(self) -> str | None:
-        text = self.problem_display or self.incident.problem
-        if not text or not self.help_evidence:
-            return text
+    def _help_goal(self) -> str | None:
+        """The "ต้องการ…" phrase that problem_text adds when the summary lacks it."""
+        if not self.help_evidence:
+            return None
         if self.help_status == "known":
             goal = requested_help_phrase(self.help_evidence)
             goal = re.sub(r"^(?:ขอ|อยาก)", "ต้องการ", goal)
@@ -124,14 +135,36 @@ class Case(StrictModel):
         elif self.help_status == "none":
             goal = "ไม่ต้องการความช่วยเหลือเพิ่มเติม"
         else:
+            return None
+        return goal
+
+    def _with_goal(self, text: str | None, goal: str | None) -> str | None:
+        if not text or not goal:
             return text
         def key(value):
             return re.sub(r"ต้องการ|อยาก|ขอ|ให้ช่วย|ก่อน|ครับ|ค่ะ|คะ|[\s,;]", "", value)
         return text if key(goal) in key(text) else text + " " + goal
 
+    @property
+    def problem_text(self) -> str | None:
+        return self._with_goal(self.problem_display or self.incident.problem, self._help_goal())
+
+    @property
+    def officer_problem(self) -> str | None:
+        """problem_text with the user's own clause for every confirmed risk fact the model's
+        summary dropped (known-issues 1), placed before the "ต้องการ…" phrase. Computed from
+        the current facts each time, so a fact later corrected, held or still being confirmed
+        never appears. The single source of summary_text() and version_snapshot()."""
+        text, goal = self.problem_display or self.incident.problem, self._help_goal()
+        # The "ต้องการ…" phrase counts as said: "ขอเรือ" is not added next to "ต้องการเรือ".
+        added = _risk_clauses(self, " ".join(filter(None, (text, goal))))
+        if not added:
+            return self.problem_text
+        return self._with_goal(" ".join(filter(None, (text, *added))), goal)
+
     def display_incident(self) -> IncidentData:
-        """Current corrected account for display, extraction and confirmed snapshots."""
-        return self.incident.model_copy(update={"problem": self.problem_text})
+        """Current corrected account for display, confirmed snapshots and the saved draft."""
+        return self.incident.model_copy(update={"problem": self.officer_problem})
 
     @property
     def is_draft_open(self) -> bool:
@@ -278,11 +311,100 @@ def append_raw(old: str | None, new: str) -> str:
     return old if squash(new) in squash(old) else f"{old} {new}"
 
 
+# ---------------------------------------------------------------------------
+# Confirmed risk facts the summary dropped (known-issues 1, owner 2026-12-06)
+# ---------------------------------------------------------------------------
+# Only the user's own words: the whitespace clause around the fact's anchor in its quote
+# (priority._ANCHORS), filtered like the summary, never a whole long message, never a label.
+_RISK_CLAUSE_MAX = 60
+_EVIDENCE_NOTE = re.compile(r"\s*(?:— ตอบยืนยัน:|\(แก้ไข:).*$", re.S)  # added by risk.py / text.py
+_BARE = re.compile(r"\s|ครับ|ค่ะ|คะ|ค่า|นะ|จ้า|แล้ว|อยู่|ยัง|อีก|ด้วย|เลย|มาก")  # words that add no subject or detail
+_PII_TOKEN = re.compile(r"(?:ชื่อ|เบอร์(?:โทร)?|โทร(?:ศัพท์)?)?\s*\[(?:PHONE|NAME|ADDRESS|PERSONAL)\]")
+
+
+_LOGGED: set[tuple] = set()  # officer_problem is read many times a turn: log each skip once
+
+
+def _log_once(message: str, *key) -> None:
+    if key not in _LOGGED:
+        if len(_LOGGED) > 10_000:
+            _LOGGED.clear()
+        _LOGGED.add(key)
+        log.warning(message, *key)
+
+
+def _squash(text: str) -> str:
+    return re.sub(r"\s+", "", text or "")
+
+
+def _already_said(name: str, clause: str, anchor: str, text: str) -> bool:
+    """The summary has this fact: its anchor (an item and its lack, for basic needs) or the clause."""
+    flat = _squash(text)
+    if _squash(clause) in flat:
+        return True
+    if name == "basic_needs_unmet":
+        item = _BASIC_ITEMS.search(clause)
+        return bool(item and re.search(f"(?:{_ANCHORS[name]}).{{0,10}}{item[0]}|{item[0]}.{{0,10}}(?:{_ANCHORS[name]})", flat))
+    return bool(re.search(_ANCHORS[name], flat)) or _squash(anchor) in flat
+
+
+def _clean_clause(case: Case, clause: str, text: str) -> str:
+    clause = filter_text(clause).text
+    for value in (case.personal.first_name, case.personal.last_name, case.personal.phone_number):
+        if value:
+            clause = clause.replace(value, "")
+    clause = _PII_TOKEN.sub("", clause)
+    # A landmark already in the summary (the model's or _with_landmarks'): keep its kind, not the name twice.
+    for _, start, end, place in reversed(list(PlaceMasker().place_names(clause))):
+        if place in text:
+            clause = clause[:start] + clause[end:]
+    return re.sub(r"\s+", " ", clause).strip()
+
+
+def _risk_clauses(case: Case, text: str) -> list[str]:
+    skip = set(case.pending_downgrade) | ({case.risk_confirmation.fact} if case.risk_confirmation else set())
+    added: list[str] = []
+    for name, value in case.priority_facts.model_dump().items():
+        quote = case.risk_fact_evidence.get(name)
+        if value is not True or not quote or name in skip:
+            continue
+        quote = _EVIDENCE_NOTE.sub("", quote)
+        found = False
+        for match in re.finditer(_ANCHORS[name], quote):
+            # The whitespace-delimited clause around the anchor, as priority._anchor_clauses cuts it.
+            start = re.search(r"\S*$", quote[:match.start()]).start()
+            clause = quote[start:match.end() + re.match(r"\S*", quote[match.end():]).end()]
+            if not _clause_asserts(name, clause):
+                continue
+            if name == "basic_needs_unmet" and not _BASIC_ITEMS.search(clause):
+                continue
+            if name == "life_threat" and not _life_threat_active(f"{clause} {text}"):
+                continue  # the summary says this person recovered
+            found = True
+            so_far = " ".join(filter(None, (text, *added)))
+            if _already_said(name, clause, match[0], so_far):
+                continue
+            clean = _clean_clause(case, clause, so_far)
+            anchor = re.search(_ANCHORS[name], clean)
+            if (not clean or len(clean) > _RISK_CLAUSE_MAX or not anchor
+                    or not _BARE.sub("", clean[:anchor.start()] + clean[anchor.end():])):
+                # No sentence of its own: too long, emptied by the filter, or the anchor word alone
+                # ("ติดอยู่" read after "ยายติดเตียง" would say the wrong person is trapped).
+                _log_once("risk clause not added to the summary (too long or nothing left after "
+                          "filtering, or the anchor alone): case=%s fact=%s length=%d", case.case_id, name, len(clean))
+                continue
+            if _squash(clean) not in _squash(so_far):
+                added.append(clean)
+        if not found:
+            _log_once("confirmed fact has no anchored clause to add: case=%s fact=%s", case.case_id, name)
+    return added
+
+
 def summary_text(case: Case) -> str:
     p = case.personal
     lines = [
         "สรุปเรื่องที่แจ้ง",
-        f"เหตุการณ์: {case.problem_text}",
+        f"เหตุการณ์: {case.display_incident().problem}",
         f"คนที่ต้องการความช่วยเหลือ: {people_text(case)}",
         "จุดเกิดเหตุ: ได้รับหมุดแล้ว",
         f"ติดต่อกลับ: {p.first_name} {p.last_name} · {mask_phone(p.phone_number or '')}",

@@ -213,9 +213,11 @@ def _with_landmarks(display: str | None, raw: str | None) -> str | None:
 
 
 def _model_draft(case: Case, places: PlaceMasker) -> IncidentData:
-    """The draft as the model sees it: landmark names masked."""
-    draft = case.display_incident()
-    return draft.model_copy(update={"problem": places.mask(draft.problem)})
+    """The draft as the model sees it: landmark names masked. It reads problem_text, not
+    display_incident(): the clauses added back for the officer (Case.officer_problem) must never
+    reach the model, or it could write them into problem_display, where they would outlive a
+    fact that was later corrected."""
+    return case.incident.model_copy(update={"problem": places.mask(case.problem_text)})
 
 
 def _mask_personal(case: Case, text: str) -> str:

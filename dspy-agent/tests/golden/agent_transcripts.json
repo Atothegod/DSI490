@@ -9069,7 +9069,7 @@
        "other": null,
        "pregnant_women": null
       },
-      "problem": "สมชายยังติดอยู่ น้ำท่วม"
+      "problem": "สมชายยังติดอยู่ น้ำท่วม ไม่มีอาหาร"
      },
      "intake_status": "collecting",
      "last_intents": [
@@ -23833,7 +23833,7 @@
        "other": null,
        "pregnant_women": null
       },
-      "problem": "ขอเรือ"
+      "problem": "ขอเรือ แม่ชักเกร็ง"
      },
      "intake_status": "collecting",
      "last_intents": [
@@ -26561,7 +26561,7 @@
        "other": null,
        "pregnant_women": null
       },
-      "problem": "ไม่รู้เคสไหน น้ำท่วม ต้องการเรือ"
+      "problem": "ไม่รู้เคสไหน น้ำท่วม ยายติดเตียง ต้องการเรือ"
      },
      "intake_status": "collecting",
      "last_intents": [
