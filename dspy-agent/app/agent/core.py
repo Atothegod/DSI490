@@ -1,6 +1,6 @@
 from __future__ import annotations
 
-from ._common import (  # noqa: F401
+from ._common import (
     APP_DIR,
     Case,
     CaseStatus,
