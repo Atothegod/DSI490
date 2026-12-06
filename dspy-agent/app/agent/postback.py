@@ -1,6 +1,6 @@
 from __future__ import annotations
 
-from ._common import (  # noqa: F401
+from ._common import (
     AFFECTED_GROUPS,
     AFFECTED_LABELS_TH,
     Case,
@@ -142,7 +142,7 @@ class _PostbackMixin:
                           source_message_id=parts[1], selected=True, numbers_shown=self._warned(held))
 
     def _pb_intake(self, user, case, value, reply) -> TurnOutput:
-        """"Prepare the hand-over" after a consultation."""
+        """“Prepare the hand-over” after a consultation."""
         if case is None or case.case_id != value:
             return self._stale(user, case, reply)
         case.consultation_active = False
