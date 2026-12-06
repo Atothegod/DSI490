@@ -40,7 +40,7 @@ from .case import (
 from .extraction import (Extractor, added_people_unknown, elderly_in_incident, ground, is_medical_or_distress, proposed_people, replaced_person,
                          explicit_count_list, is_people_addition, reported_total, incident_clauses)
 from .knowledge import KBDoc, KnowledgeBase
-from .priority import RULESET_VERSION, active_seizure, evaluate_priority, merge_facts_with_holds
+from .priority import RULESET_VERSION, active_seizure, evaluate_priority, mentions_risk, merge_facts_with_holds
 from .privacy import FilterResult, filter_text, normalize_text
 from .response import ResponseGenerator, FORBIDDEN, ADVICE_WORDS
 from .schemas import (
@@ -291,8 +291,9 @@ class Agent1:
             reply.add(self.t["phone_not_reporter"])
 
         unable_slot = next((s for s in _UNABLE_SLOTS if case and case.pending_question == s.value), None)
+        # "ยายเดินไม่ได้" or "ออกจากบ้านไม่ได้" is a risk report, not "I can't give this".
         if (unable_slot is not None and len(f.text.strip()) <= 30 and _UNABLE.search(f.text)
-                and not f.phones and not is_medical_or_distress(f.text)):
+                and not f.phones and not is_medical_or_distress(f.text) and not mentions_risk(f.text)):
             case.last_user_at = now_bkk()
             case.slots[unable_slot].unable = True
             if unable_slot == SlotName.LOCATION:
@@ -391,7 +392,9 @@ class Agent1:
                 self._resolve_people(case, accepted, reply)
                 return self._finish(user, case, reply)
 
-        if case is not None and not is_medical_or_distress(f.text) and self._direct_answer(case, f, text, reply):
+        # A risk report goes to extraction even while a contact item is asked ("0812345678 ยายติดเตียง").
+        if (case is not None and not is_medical_or_distress(f.text) and not mentions_risk(f.text)
+                and self._direct_answer(case, f, text, reply)):
             return self._finish(user, case, reply)
 
         # A volunteered name outside the name question must not become incident
@@ -565,7 +568,7 @@ class Agent1:
             return None
         t = _POLITE.sub("", _NAME_PREFIX.sub("", normalize_text(text).strip()))
         parts = t.split()
-        if is_medical_or_distress(t) or is_filler(t):
+        if is_medical_or_distress(t) or is_filler(t) or mentions_risk(t):  # "ยายติดเตียง" is not a name
             return None
         if not 1 <= len(parts) <= 2 or "?" in t or any(w in t for w in _NOT_A_NAME):
             return None

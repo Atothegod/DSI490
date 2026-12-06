@@ -195,6 +195,23 @@ def active_seizure(text: str) -> bool:
     ) and _life_threat_active(text, symptom_only="seizure"))
 
 
+# Not a rule and never sets a fact. The rules' own vocabulary, for and against each fact,
+# plus a shortage named with its item and a vulnerable person's condition.
+_NEEDS_UNMET_MENTION = r"(?:ขาด|หมด|ไม่มี|ไม่พอ|ไม่เหลือ)\S{0,6}(?:อาหาร|น้ำดื่ม|น้ำกิน|ของกิน|ยา|นม|ผ้าอ้อม|ออกซิเจน)"
+_CONDITION_MENTION = r"ตั้งครรภ์|คนท้อง|ท้องแก่|กำลังท้อง|อัมพาต|อัมพฤกษ์|พิการ|บาดเจ็บ|แผล|บวม|ป่วย"
+_RISK_MENTION = re.compile("|".join(f"(?:{p})" for p in (
+    *(p for name, p in _ANCHORS.items() if name != "basic_needs_unmet"),  # "ขอ", "หมด" alone are too wide
+    *_FALSE_REPORTS.values(), *_LT_SYMPTOMS.values(), _CSE_TRUE.pattern, _CSE_FALSE.pattern,
+    _NEEDS_UNMET_MENTION, _CONDITION_MENTION)))
+
+
+def mentions_risk(text: str) -> bool:
+    """The message reports, or rules out, a danger, a priority fact or a vulnerable condition.
+    Used only to keep such a message out of shortcuts (a name answer, "I can't give this"),
+    so that extraction reads it and the priority is assessed again."""
+    return bool(_RISK_MENTION.search(text))
+
+
 def _asked_answer(text: str, question: str | None) -> tuple[str, bool] | None:
     if not question:
         return None
