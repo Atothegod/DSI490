@@ -557,11 +557,6 @@ class _TextMixin:
                                           data=f"people_group={g}:{ref}") for g in AFFECTED_GROUPS]
 
     @staticmethod
-    def _clear_people_confirmation(case: Case) -> None:
-        case.pending_people_confirmation = None
-        case.pending_people_label = None
-
-    @staticmethod
     def _keep_place(case: Case, filtered: str) -> None:
         """Keep a landmark or typed address in the problem text. It never fills the pin."""
         if not _PLACE.search(filtered):

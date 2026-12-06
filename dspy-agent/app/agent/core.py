@@ -104,6 +104,11 @@ class Agent1(_TextMixin, _RiskMixin, _SupportMixin, _ReplayMixin, _IntakeMixin, 
         return (case.pending_question in {"assessment:life_threat", "assessment:missing_in_danger"}
                 and bool(case.context_question and case.context_question.startswith("ขอยืนยันเพื่อความปลอดภัย")))
 
+    @staticmethod
+    def _clear_people_confirmation(case: Case) -> None:
+        case.pending_people_confirmation = None
+        case.pending_people_label = None
+
     # ------------------------------------------------------------------
     # Multi-Case
     # ------------------------------------------------------------------

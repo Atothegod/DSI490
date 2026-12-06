@@ -1,6 +1,6 @@
 from __future__ import annotations
 
-from ._common import (  # noqa: F401
+from ._common import (
     AFFECTED_GROUPS,
     AFFECTED_LABELS_TH,
     Case,
@@ -68,8 +68,7 @@ class _IntakeMixin:
             case.incident.affected_people = case.pending_people_confirmation
             case.slots[SlotName.AFFECTED_PEOPLE].evidence = "user_confirmed"
         repeat, case.people_repeat = case.people_repeat, False
-        case.pending_people_confirmation = None
-        case.pending_people_label = None
+        self._clear_people_confirmation(case)
         case.pending_question = None
         self._data_changed(case)
         if not accepted and not repeat:
@@ -152,10 +151,11 @@ class _IntakeMixin:
         return False
 
     def _ask_context_question(self, case, reply) -> bool:
-        """Ask the next question about the problem; true when one was asked."""
-        # Complete the meaning of problem before asking contact/location slots,
-        # with a cap and never the same question twice. When out of questions,
-        # pause the detail (not marked complete) and collect the other slots.
+        """Complete the meaning of problem before asking contact/location slots,
+        with a cap and never the same question twice. When out of questions,
+        pause the detail (not marked complete) and collect the other slots.
+        True when a question was asked.
+        """
         if not case.context_complete:
             question = self._next_context_question(case)
             if question is not None:
@@ -211,9 +211,9 @@ class _IntakeMixin:
         return False
 
     def _say_nothing_to_ask(self, case, reply) -> None:
-        """Nothing to ask now: say what is missing once, and never re-ask on its own."""
-        # Nothing to ask now: every missing item was declined by the user or is paused
-        # until new information arrives. Say what is missing once; never re-ask on its own.
+        """Nothing to ask now: every missing item was declined by the user or is paused
+        until new information arrives. Say what is missing once; never re-ask on its own.
+        """
         case.pending_question = None
         case.intake_status = IntakeStatus.AWAITING_USER_INPUT
         if not case.missing_notice_sent:
@@ -244,7 +244,8 @@ class _IntakeMixin:
     def _ask_slot(self, case: Case, reply: Reply, slot: SlotName, *, resumed: bool = False,
                   count_unclear: bool = False) -> None:
         """First ask uses the usual wording; later asks are worded differently and offer
-        another way to answer, or to say it cannot be given."""
+        another way to answer, or to say it cannot be given.
+        """
         state = case.slots[slot]
         if count_unclear and slot == SlotName.AFFECTED_PEOPLE:
             question = self.t["ask"]["affected_people_unclear"]
@@ -291,7 +292,10 @@ class _IntakeMixin:
         if re.search(r"ยา|อุปกรณ์การแพทย์|ออกซิเจน", case.problem_text or ""):
             questions.append(("essential_medication_risk", "ยาหรืออุปกรณ์ที่ขาดนั้นขาดไม่ได้หรือทำให้เกิดอันตรายร้ายแรงไหมคะ?"))
         for name, question in questions:
-            known = name in case.risk_fact_evidence if name == "needs_answer" else getattr(case.priority_facts, name) is not None
+            if name == "needs_answer":
+                known = name in case.risk_fact_evidence
+            else:
+                known = getattr(case.priority_facts, name) is not None
             if known or question in case.conversation_context.asked_questions:
                 continue
             self._ask_risk_question(case, reply, name, question)
