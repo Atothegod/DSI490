@@ -143,10 +143,12 @@ class _IntakeMixin:
             case.intake_status = IntakeStatus.COLLECTING
             case.help_ask_count += 1
             case.help_asked_rev = case.draft_rev
-            reply.add(self.t["ask_requested_help"] if case.help_ask_count < 2 else "เมื่อพร้อม เลือกสิ่งที่ต้องการจากปุ่มหรือพิมพ์บอกได้เลยค่ะ")
+            reply.add(self.t["ask_requested_help"] if case.help_ask_count < 2
+                      else "เมื่อพร้อม เลือกสิ่งที่ต้องการจากปุ่มหรือพิมพ์บอกได้เลยค่ะ")
             ref = f"{case.case_id}:{case.draft_rev}"
             reply.quick_replies = [QuickReply(label=label, data=f"request_help={key}:{ref}") for key,label in (
-                ("food", "อาหารและน้ำดื่ม"), ("boat", "เรือช่วยอพยพ"), ("consult", "ปรึกษาเบื้องต้น"), ("unsure", "ยังไม่แน่ใจ"))]
+                ("food", "อาหารและน้ำดื่ม"), ("boat", "เรือช่วยอพยพ"),
+                ("consult", "ปรึกษาเบื้องต้น"), ("unsure", "ยังไม่แน่ใจ"))]
             return True
         return False
 
@@ -231,7 +233,8 @@ class _IntakeMixin:
         return (case.case_status == CaseStatus.ACTIVE and case.priority.rule_id == "L1"
                 and case.help_status == "none" and bool(case.help_evidence)
                 and not case.pending_downgrade
-                and not (case.risk_confirmation and case.pending_question == f"assessment:{case.risk_confirmation.fact}")
+                and not (case.risk_confirmation
+                         and case.pending_question == f"assessment:{case.risk_confirmation.fact}")
                 and not any(value is True for fact, value in case.priority_facts.model_dump().items()
                             if fact != "in_safe_place"))
 
@@ -290,7 +293,8 @@ class _IntakeMixin:
         if case.priority_facts.in_safe_place is False:
             questions.append(("water_rising", "ตอนนี้น้ำกำลังเพิ่มสูงขึ้นไหมคะ?"))
         if re.search(r"ยา|อุปกรณ์การแพทย์|ออกซิเจน", case.problem_text or ""):
-            questions.append(("essential_medication_risk", "ยาหรืออุปกรณ์ที่ขาดนั้นขาดไม่ได้หรือทำให้เกิดอันตรายร้ายแรงไหมคะ?"))
+            questions.append(("essential_medication_risk",
+                              "ยาหรืออุปกรณ์ที่ขาดนั้นขาดไม่ได้หรือทำให้เกิดอันตรายร้ายแรงไหมคะ?"))
         for name, question in questions:
             if name == "needs_answer":
                 known = name in case.risk_fact_evidence
@@ -302,7 +306,8 @@ class _IntakeMixin:
             return
         case.pending_question = None
         case.intake_status = IntakeStatus.AWAITING_USER_INPUT
-        reply.add("ยังต้องรู้สถานการณ์อีกเล็กน้อยก่อนประเมินความเร่งด่วนค่ะ เรื่องนี้ยังไม่ได้ส่งต่อ หากมีรายละเอียดเพิ่ม พิมพ์บอกได้เลยค่ะ")
+        reply.add("ยังต้องรู้สถานการณ์อีกเล็กน้อยก่อนประเมินความเร่งด่วนค่ะ เรื่องนี้ยังไม่ได้ส่งต่อ "
+                  "หากมีรายละเอียดเพิ่ม พิมพ์บอกได้เลยค่ะ")
 
     def _confirm_buttons(self, case: Case) -> list[QuickReply]:
         ref = f"{case.case_id}:{case.draft_rev}"
